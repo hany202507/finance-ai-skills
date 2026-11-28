@@ -2,7 +2,10 @@
 
 dsd 안에서 숫자가 서로 맞아도 감사한 숫자와 다르면 소용이 없다. 정산표의 「공시 재무제표」 시트(회사 재무제표 양식)와
 「재무제표」 시트(표시과목)에서 과목 · 당기(최종) · 전기를 읽어 dsd 의 재무상태표 · 손익계산서 과목과 이름으로 짝짓는다.
-정산표는 엑셀에서 계산된 값이 저장돼 있어야 한다(엔진이 방금 만든 파일은 엑셀로 한 번 열어 저장하거나 tools/excel_recalc.py 를 돌린다).
+엑셀에 계산된 값이 저장돼 있지 않은 수식 칸은 엑셀 없이 계산한다(2026-11-28, xl_calc. 엔진이 방금 만든 8100B · WTB정산표 파일).
+
+WTB정산표 스킬 양식(2026-11-28): 감사 플러그인 WTB정산표 스킬(wtb.py)이 만든 파일은 시트 검산 · TB · AJE · 재무상태표 · 손익계산서 · 분개장 대사다.
+재무상태표 · 손익계산서(표시과목 | 구분 | 회사제시 | 최종 | 전기 최종)를 읽고, 마감 전 시산표라 당기순이익을 결손금 · 자본 합계에 더한다.
 
 감사 법인 양식(2026-10-18, 실제 회사 자료 전체 테스트 B-1): 감사인이 쓰는 WTB 는 시트 BS · IS(공시 과목의 수정 후 당기 · 전기),
 WBS · WIS(계정별 최초 회사제시 · 수정 차변 · 대변 · 수정후), AJE(감사 수정분개 목록)로 되어 있다. 과목의 수정 후 금액은 BS · IS 에서 읽고,
@@ -50,15 +53,32 @@ def read_wtb(path: Path) -> Doc:
 
     try:
         wb = load_workbook(path, data_only=True)
+        wf = load_workbook(path)
     except Exception as e:                       # 엑셀이 아니거나 깨진 파일
         raise WtbFormatError(f"엑셀로 열지 못함({type(e).__name__}): {Path(path).name}") from None
-    parts = _read_8100b(wb, path)
-    stats = {"양식": "8100B · WTB 양식"} if parts else {}
+    calc = _fill_formulas(wf, wb)
+    parts = _read_wtb_skill(wb)
+    stats = {"양식": "WTB정산표 스킬(재무상태표 · 손익계산서 · TB · AJE)"} if parts else {}
+    if not parts:
+        parts = _read_8100b(wb, path)
+        stats = {"양식": "8100B · WTB 양식"} if parts else {}
     if not parts:
         parts, stats = _read_firm(wb)
     if not parts:
-        raise WtbFormatError(_why_not(wb, path))
+        raise WtbFormatError(_why_not(wb, path) + (f" (엑셀 없이 계산하지 못한 수식 {calc['못함']}칸: {'; '.join(calc['까닭'])})" if calc["못함"] else ""))
+    if calc["계산"]:
+        stats["수식 계산"] = calc["계산"]
+    if calc["못함"]:
+        stats["계산 못 한 수식"] = calc["못함"]
     return Doc(Path(path).name, "", parts, stats)
+
+
+def _fill_formulas(wf, wb) -> dict:
+    """엑셀에 저장된 값이 없는 수식 칸을 엑셀 없이 계산해 채운다(2026-11-28). 엔진이 만든 8100B · WTB정산표 파일은
+    엑셀로 한 번 열어 저장하기 전에는 수식만 있다. 교육생 PC 에 엑셀이 없을 수 있어 엑셀 COM 을 쓰지 않는다."""
+    from . import xl_calc
+
+    return xl_calc.fill(wf, wb)
 
 
 def _why_not(wb, path) -> str:
@@ -106,7 +126,7 @@ def _read_8100b(wb, path) -> list[Part]:
             rows.append([label, _fmt(a), _fmt(b), _fmt(c)])
             nums.append([None, a, b, c])
         if not any(_isnum(n[1]) for n in nums):
-            raise WtbFormatError(f"정산표 「{name}」 시트에 계산된 값이 없습니다. 엑셀로 열어 저장한 뒤 다시 주십시오: {Path(path).name}")
+            raise WtbFormatError(f"정산표 「{name}」 시트에 계산된 값이 없고 엑셀 없이도 계산하지 못했습니다. 엑셀로 열어 저장한 뒤 다시 주십시오: {Path(path).name}")
         if name == "공시용BS":                       # WTB 양식은 마감 전 시산표라 당기순손익을 이익잉여금 바로 아래 줄에 따로 둔다(wtbform). 공시 과목은 둘의 합이다
             for k in range(1, len(rows)):            # (2026-10-20 시나리오 B: 이익잉여금 430,100,000 + 당기순손익 171,980,000 = dsd 602,080,000)
                 if norm(rows[k][0]).startswith("당기순손익") and re.search(r"잉여금|결손금", rows[k - 1][0]):
@@ -114,8 +134,129 @@ def _read_8100b(wb, path) -> list[Part]:
                         if _isnum(nums[k][j]):
                             nums[k - 1][j] = (nums[k - 1][j] or 0) + nums[k][j]
                             rows[k - 1][j] = _fmt(nums[k - 1][j])
+        _close_8100b(rows, nums)
         key = f"정산표 {name}"
         parts.append(Part(key, key, [("t", Table(key, "", 1, ["과목", "당기(최종)", "전기", "당기(회사제시)"], rows, nums))]))
+    return parts
+
+
+NI_NAMES = ("당기순이익", "당기순손익", "당기순손실")
+
+
+def _retained(labels: list[str]) -> list[int]:
+    """이익잉여금 · 결손금 줄(자본잉여금 · 주식발행초과금은 뺀다)."""
+    return [k for k, x in enumerate(labels) if re.search(r"잉여금|결손금", x) and not re.search(r"자본잉여금|주식발행|자본총계|자본합계", norm(x))]
+
+
+def _close_8100b(rows: list, nums: list) -> None:
+    """표준조서 8100B 「재무제표」 시트(2026-11-28): 마감 전 시산표를 묶어 「이익잉여금」 줄에 당기순이익이 없고, 자본총계는
+    「자본총계(당기순이익 포함)」 줄에 따로 있다. 그 줄이 있을 때만 이익잉여금(결손금) 줄에 「당기순이익」 줄을 더하고
+    그 줄 이름을 「자본총계」 로 둔다. dsd 의 이익잉여금(결손금)은 마감 뒤 금액이다. 전기 열은 받은 전기 재무제표 값(마감 뒤)이라 더하지 않는다."""
+    mark = next((k for k in range(len(rows)) if norm(rows[k][0]).startswith("자본총계") and "당기순이익포함" in norm(rows[k][0])), None)
+    if mark is None:
+        return
+    ni = next((k for k in range(len(rows)) if norm(rows[k][0]) in NI_NAMES), None)
+    ret = _retained([r[0] for r in rows])
+    if ni is not None and ret:
+        k = ret[-1]
+        for j in (1, 3):
+            if _isnum(nums[k][j]) and _isnum(nums[ni][j]):
+                nums[k][j] = nums[k][j] + nums[ni][j]
+                rows[k][j] = _fmt(nums[k][j])
+    rows[mark][0] = "자본총계"
+
+
+# ---------------------------------------------------------------- WTB정산표 스킬 양식
+SKILL_FS = ("재무상태표", "손익계산서")
+
+
+def _skill_head(ws):
+    """WTB정산표 스킬의 재무상태표 · 손익계산서 시트: 머리줄 「표시과목 | 구분 | 회사제시 | 최종 | 전기 최종」."""
+    for r in range(1, min(ws.max_row, 10) + 1):
+        heads = {norm(ws.cell(r, j).value): j for j in range(1, min(ws.max_column, 12) + 1) if ws.cell(r, j).value not in (None, "")}
+        if "표시과목" in heads and "회사제시" in heads and "최종" in heads:
+            pri = next((j for h, j in heads.items() if h.startswith("전기")), None)
+            return r, heads["표시과목"], heads.get("구분"), heads["회사제시"], heads["최종"], pri
+    return None
+
+
+def _skill_refs(wb) -> dict[str, list]:
+    """표시과목 → 감사 수정분개 번호. TB(계정코드 → 표시과목)와 AJE(번호 · 계정코드 · 차변 · 대변)로 잇는다."""
+    if "TB" not in wb.sheetnames or "AJE" not in wb.sheetnames:
+        return {}
+    tb, aj, disp, refs = wb["TB"], wb["AJE"], {}, {}
+    th = next((r for r in range(1, min(tb.max_row, 10) + 1) if norm(tb.cell(r, 1).value) == "계정코드"), None)
+    ah = next((r for r in range(1, min(aj.max_row, 10) + 1) if norm(aj.cell(r, 1).value) == "번호"), None)
+    if th is None or ah is None:
+        return {}
+    tcol = {norm(tb.cell(th, j).value): j for j in range(1, tb.max_column + 1) if tb.cell(th, j).value}
+    acol = {norm(aj.cell(ah, j).value): j for j in range(1, aj.max_column + 1) if aj.cell(ah, j).value}
+    if "표시과목" not in tcol or "계정코드" not in acol:
+        return {}
+    for r in range(th + 1, tb.max_row + 1):
+        code = tb.cell(r, 1).value
+        if code not in (None, ""):
+            disp[str(code).strip()] = norm(tb.cell(r, tcol["표시과목"]).value)
+    for r in range(ah + 1, aj.max_row + 1):
+        code, no = aj.cell(r, acol["계정코드"]).value, aj.cell(r, 1).value
+        if code in (None, "") or no in (None, "") or not any(_num(aj.cell(r, acol[k]).value) for k in ("차변", "대변") if k in acol):
+            continue
+        d = disp.get(str(code).strip())
+        no = int(no) if isinstance(no, float) and no.is_integer() else no
+        if d is not None and no not in refs.setdefault(d, []):
+            refs[d].append(no)
+    return refs
+
+
+def _read_wtb_skill(wb) -> list[Part]:
+    """감사 플러그인 WTB정산표 스킬(wtb.py)이 만든 정산표(2026-11-28). 시트 검산 · TB · AJE · 재무상태표 · 손익계산서 · 분개장 대사.
+    재무상태표 · 손익계산서는 TB 를 표시과목으로 묶은 표(회사제시 · 최종 · 전기 최종)다. 시산표가 마감 전이라 손익계산서의
+    당기순이익이 결손금 · 이익잉여금 줄과 자본 합계에 들어 있지 않다. dsd 의 공시 과목과 맞추려고 그 둘에 당기순이익을 더하고
+    「부채와자본총계」 줄을 더한다. 과목마다 감사 수정분개 번호를 붙인다."""
+    if not all(n in wb.sheetnames for n in SKILL_FS):
+        return []
+    heads = {n: _skill_head(wb[n]) for n in SKILL_FS}
+    if not all(heads.values()):
+        return []
+    tables = {}
+    for n in SKILL_FS:
+        ws = wb[n]
+        r0, lc, kc, gc, fc, pc = heads[n]
+        lines = []
+        for r in range(r0 + 1, ws.max_row + 1):
+            label = str(ws.cell(r, lc).value or "").strip()
+            if not label:
+                continue
+            f, p, g = _num(ws.cell(r, fc).value), (_num(ws.cell(r, pc).value) if pc else None), _num(ws.cell(r, gc).value)
+            lines.append([label, f, p, g, str(ws.cell(r, kc).value or "").strip() if kc else ""])
+        tables[n] = lines
+    if not any(_isnum(x[1]) for t in tables.values() for x in t):
+        return []
+    bs = tables["재무상태표"]
+    ni = next((x for x in tables["손익계산서"] if norm(x[0]) in NI_NAMES), None)
+    if ni is not None:
+        ret = [bs[k] for k in _retained([x[0] for x in bs]) if bs[k][4] in ("자본", "")]
+        for x in ret[-1:] + [x for x in bs if norm(x[0]) == "자본합계"]:
+            for j in (1, 2, 3):
+                if _isnum(ni[j]) and _isnum(x[j]):
+                    x[j] = x[j] + ni[j]
+    eq = next((x for x in bs if norm(x[0]) == "자본합계"), None)
+    li = next((x for x in bs if norm(x[0]) == "부채합계"), None)
+    if eq is not None and li is not None:
+        bs.append(["부채와자본총계"] + [(eq[j] + li[j]) if _isnum(eq[j]) and _isnum(li[j]) else None for j in (1, 2, 3)] + [""])
+    refs = _skill_refs(wb)
+    total = {"자산합계": "자산총계", "부채합계": "부채총계", "자본합계": "자본총계"}
+    parts = []
+    for n in SKILL_FS:
+        rows, nums = [], []
+        for label, f, p, g, _ in tables[n]:
+            name = total.get(norm(label)) or _clean(label)
+            d = (f - g) if _isnum(f) and _isnum(g) else None
+            rows.append([name, _fmt(f), _fmt(p), _fmt(g), _fmt(d) if d else ("" if d is None else "-"), _refs(refs.get(norm(label), []))])
+            nums.append([None, f, p, g, d, None])
+        key = f"정산표 {n}"
+        parts.append(Part(key, key, [("t", Table(key, f"WTB정산표 스킬 {n} 시트(표시과목별, 마감 전 당기순이익을 결손금 · 자본총계에 더함)", 1,
+                                                 list(FIRM_HEAD), rows, nums))]))
     return parts
 
 
@@ -409,15 +550,16 @@ def _read_firm(wb) -> tuple[list[Part], dict]:
 def describe(wdoc: Doc) -> str:
     """정산표를 어떻게 읽었는지 한 줄."""
     s = wdoc.stats or {}
+    calc = (f" · 엑셀에 저장된 값이 없어 수식 {s['수식 계산']}칸을 엑셀 없이 계산함" if s.get("수식 계산") else "") +         (f" · 계산하지 못한 수식 {s['계산 못 한 수식']}칸" if s.get("계산 못 한 수식") else "")
     if s.get("양식") != "감사 법인 WTB":
-        return f"정산표 {wdoc.source}: {s.get('양식', '8100B · WTB 양식')}"
+        return f"정산표 {wdoc.source}: {s.get('양식', '8100B · WTB 양식')}{calc}"
     out = (f"정산표 {wdoc.source}: 감사 법인 WTB(시트 {' · '.join(s['시트'])}) · 감사 수정분개 {s['수정분개']}건"
            + (f"(금액 없는 것 {s['금액 없는 수정분개']}건 뺌)" if s["금액 없는 수정분개"] else "") + f" · 수정이 든 과목 줄 {s['수정한 과목']}곳")
     if s["과목에 잇지 못한 수정 계정"]:
         out += f" · 과목에 잇지 못한 수정 계정 {len(s['과목에 잇지 못한 수정 계정'])}개({', '.join(s['과목에 잇지 못한 수정 계정'][:5])})"
     if s["계정을 찾지 못한 수정분개 계정"]:
         out += f" · 계정별 시트에 없는 수정분개 계정 {len(s['계정을 찾지 못한 수정분개 계정'])}개({', '.join(s['계정을 찾지 못한 수정분개 계정'][:5])})"
-    return out
+    return out + calc
 
 
 def no_adjustments(wdoc: Doc) -> bool:

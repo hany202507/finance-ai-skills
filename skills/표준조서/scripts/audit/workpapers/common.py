@@ -483,6 +483,11 @@ def ar_by_party(d: Path, schedule_only: bool = False) -> dict:
                         continue
                     out.append((name, reader._int(v)))
                 if out:
+                    # 세로 꼴 연령분석표(거래처마다 연령 구간 줄이 여럿)는 같은 거래처 줄을 더해 한 줄로 둔다(2026-11-28)
+                    merged: dict[str, int] = {}
+                    for name, v in out:
+                        merged[name] = merged.get(name, 0) + v
+                    out = list(merged.items())
                     src = f"{rel} '{sheet}' 시트" + (f". 거래처 아닌 줄 {len(excluded)}개는 뺌(회계사 확인)" if excluded else "")
                     note_read(rel)
                     return {"rows": out, "source": src, "excluded": excluded}

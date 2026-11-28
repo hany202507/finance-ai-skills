@@ -213,12 +213,12 @@ def ar_alt(c: _Cache) -> dict:
 
 
 def ar_allowance(c: _Cache) -> dict:
-    """4000C .04 손실충당금. 연령분석표의 연령 구간별 합계(엔진 4000C 「손실충당금 검토」 시트와 같은 함수)."""
+    """4000C .04 손실충당금. 연령분석표의 연령 구간별 합계(엔진 4000C 「손실충당금 검토」 시트와 같은 함수). 가로 꼴 · 세로 꼴 모두 읽는다."""
     from .workpapers import substantive
 
     ag = substantive.aging(c.ctx())
     if ag is None:
-        return {"error": "연령 구간 열이 있는 연령분석표를 받으면 다시 씌울 때 채웁니다"}
+        return {"error": "연령 구간(구간별 열 또는 거래처마다 「연령 구간」 열)이 있는 연령분석표를 받으면 다시 씌울 때 채웁니다"}
     rows = [{"연령 구간": name, "잔액": amt} for name, amt in ag["buckets"]]
     after = {"회사 계상 충당금(시산표)": {"충당금": ag["allowance"]},
              "연령분석표 합계 열": {"잔액": ag["total"]},

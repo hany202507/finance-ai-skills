@@ -18,6 +18,11 @@
         작년 표준조서를 올해 감사 폴더로 옮겨 머리 · 서명 · 그해 글을 비우고 올해 정산표를 씌운다(올해 make 를 먼저 돌린다).
         같은 해 중간감사 조서를 기말감사로 옮기면 두 자료 폴더가 같고 --prev-as-of 에 중간감사 기준일을 준다.
 
+회사 감사 폴더(2026-11-28): <자료 폴더> 자리에 표준 구조 감사 폴더(_색인/감사건.json 과 「00 받은자료」 가 있는 폴더)를 주면
+그 폴더 안에 바로 쓴다. 자료는 「00 받은자료」 에서 읽기만 하고(복사 · 수정 없음), 표준조서는 「4000 계정별/표준조서/」,
+정산표는 「8000 감사완결/8100B/8100B_정산표_표준조서.xlsx」 다. 회사 이름 · 결산일은 감사건.json 에서 읽는다.
+시산표 판이 여럿이면 시산표로 읽히는 판이 가장 높은 파일을 쓰고, --tb <파일> 로 다른 판을 고른다(--tb auto 는 다시 가장 높은 판).
+
 끝난 값: 0(됨), 1(입력 오류 · 거부), 2(대사 차이 · 멈춘 조서가 있음).
 숫자는 엔진이 받은자료에서 읽은 것만 쓴다. 수행중요성 · 위험 수준 · 해당 여부 · 결론은 감사인이 정한다.
 """
@@ -49,6 +54,8 @@ stdmode.STANDALONE = True
 
 RECEIVED = "00 받은자료"
 PREFIX = "표준조서_"
+TB_PICK_FILE = Path("_작업") / "표준조서" / "시산표.json"   # --tb 로 고른 시산표(감사 폴더 기준 상대 경로)
+WTB_CO = Path("8000 감사완결") / "8100B" / "8100B_정산표_표준조서.xlsx"   # 회사 감사 폴더 모드 정산표. 다른 스킬 정산표와 이름이 다르다
 READ = (".xlsx", ".xlsm", ".csv")
 RISKS = ("기본", "낮음", "보통", "높음")
 SYNCED = "표준조서_동기화.json"      # _색인 아래. run.py 가 자료 폴더에서 복사한 파일 목록(이 목록에 있는 것만 지운다)
@@ -98,6 +105,23 @@ def _find(src: Path, as_of: str | None = None, flag: str = "--as-of") -> Path:
         return got[0]
     raise Stop(f"감사 폴더가 여럿입니다({names}). 중간감사면 {flag} <기준일> 을 주십시오. "
                "기말감사 폴더가 둘 이상이면 쓰지 않는 폴더를 자료 폴더 밖으로 옮기십시오")
+
+
+def _company(src: Path) -> bool:
+    """표준 구조 회사 감사 폴더면 참(_색인/감사건.json 과 「00 받은자료」 가 있다). 이 실행기가 만든 「표준조서_*」 폴더는 아니다."""
+    return not src.name.startswith(PREFIX) and (src / "_색인" / "감사건.json").is_file() and (src / RECEIVED).is_dir()
+
+
+def _where(src: Path, as_of: str | None = None, flag: str = "--as-of") -> Path:
+    """명령이 쓸 감사 폴더. 회사 감사 폴더면 그 폴더, 아니면 자료 폴더 안의 표준조서 감사 폴더."""
+    if src.is_dir() and _company(src):
+        return src
+    return _find(src, as_of, flag)
+
+
+def _wtb_path(d: Path) -> str | None:
+    """정산표 경로. 회사 감사 폴더면 WTB_CO, 자료 폴더 모드면 None(엔진 기본 8000 감사완결/8100B_정산표.xlsx)."""
+    return str(d / WTB_CO) if _company(d) else None
 
 
 def _sources(src: Path) -> tuple[list[Path], list[Path]]:
@@ -189,9 +213,83 @@ def _wtb(d: Path) -> Path:
     from audit import stdtb
 
     try:
-        return stdtb.build(d, _case(d).get("std", {}).get("as_of"))
-    except LookupError as e:
+        return stdtb.build(d, _case(d).get("std", {}).get("as_of"), WTB_CO if _company(d) else None)
+    except (LookupError, FileExistsError) as e:
         raise Stop(str(e))
+
+
+def _use_tb(d: Path, tb: str | None) -> str | None:
+    """시산표 고르기를 「_작업/표준조서/시산표.json」 에 적고(tb 가 None 이면 앞에 적은 것을 그대로) 엔진에 알린다.
+    감사건.json 은 다른 감사 스킬과 함께 쓰는 파일이고 형식이 정해져 있어 여기에 적지 않는다. 빈 글자면 고른 것을 지운다."""
+    from audit import figures
+
+    f = d / TB_PICK_FILE
+    if tb is not None:
+        if tb:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps({"tb": tb}, ensure_ascii=False, indent=1), encoding="utf-8")
+        elif f.is_file():
+            f.unlink()
+    try:
+        pick = json.loads(f.read_text(encoding="utf-8")).get("tb") if f.is_file() else None
+    except (OSError, ValueError):
+        pick = None
+    figures.TB_PICK = pick or None
+    return figures.TB_PICK
+
+
+def _pick_tb(arg: str | None, src: Path, d: Path) -> str | None:
+    """--tb 값을 감사 폴더 기준 상대 경로(「00 받은자료/…」)로 바꾼다. None 은 주지 않음, 빈 글자는 고른 것을 지움(auto).
+    절대 경로, 자료 폴더(또는 감사 폴더) 기준 상대 경로, 파일 이름 하나를 받는다. 받은자료 밖 파일 · 없는 파일 · 이름이 겹치면 멈춘다."""
+    if arg is None:
+        return None
+    if arg.strip().lower() in ("auto", "자동"):
+        return ""
+    p = Path(arg)
+    tries = [p] if p.is_absolute() else [src / p, d / p, d / RECEIVED / p]
+    hit = next((x.resolve() for x in tries if x.is_file()), None)
+    if hit is None and not p.is_absolute() and len(p.parts) == 1:
+        pool = list((d / RECEIVED).rglob(p.name)) if src == d else [x for x in _sources(src)[0] if x.name == p.name]
+        found = [x for x in pool if x.is_file()]
+        if len(found) > 1:
+            raise Stop(f"--tb 이름이 {p.name} 인 파일이 여럿입니다. 경로로 주십시오: " + ", ".join(str(x) for x in found[:5]))
+        hit = found[0].resolve() if found else None
+    if hit is None:
+        raise Stop(f"--tb 파일이 없습니다: {arg}")
+    bases = [d.resolve() / RECEIVED] + ([] if src == d else [src.resolve()])
+    for base in bases:
+        try:
+            rel = hit.relative_to(base).as_posix()
+        except ValueError:
+            continue
+        if base == src.resolve() and rel.split("/")[0].startswith(PREFIX):
+            continue
+        return f"{RECEIVED}/{rel}"
+    raise Stop(f"--tb 파일은 받은자료(회사 감사 폴더면 「{RECEIVED}」, 아니면 자료 폴더) 안에 있어야 합니다: {hit}")
+
+
+def _tb_lines(d: Path) -> list[str]:
+    """정산표에 쓴 시산표와 고른 규칙. 회사제시 시산표 · 재무제표 받은자료가 여럿이면 무엇을 왜 썼는지 밝힌다."""
+    from audit import figures
+
+    cands = figures.tb_candidates(d)
+    if figures.TB_PICK and figures.TB_PICK not in [p for p, _ in cands]:
+        bad, figures.TB_PICK = figures.TB_PICK, None
+        (d / TB_PICK_FILE).unlink(missing_ok=True)
+        raise Stop(f"--tb 로 고른 {bad} 은 회사제시 시산표 · 재무제표로 읽히지 않아 고른 것을 지웠습니다. "
+                   "다른 파일을 고르거나 --tb 없이 돌려 판이 가장 높은 것을 쓰십시오")
+    rows = figures.current_tb(d)
+    if not rows:
+        return []
+    used = str(rows[0]["path"])
+    ver = next((v for p, v in cands if p == used), rows[0].get("version"))
+    line = f"시산표: {used}(판 {ver or '없음'})"
+    if figures.TB_PICK:
+        line += ". 감사인이 --tb 로 고른 파일입니다(--tb auto 로 되돌립니다)"
+    elif len(cands) > 1:
+        line += (f". 회사제시 시산표 · 재무제표 {len(cands)}개(" + " · ".join(f"{Path(p).name} {v or '판 없음'}" for p, v in cands)
+                 + ") 가운데 시산표로 읽히는 판이 가장 높은 파일입니다. 다른 판은 --tb <파일> 로 고릅니다")
+    return [line]
 
 
 def _tb_note(d: Path) -> str | None:
@@ -291,6 +389,10 @@ def cmd_make(a) -> int:
     if not src.is_dir():
         raise Stop(f"자료 폴더가 없습니다: {src}")
     fy_end, fy_start, as_of = _iso(a.fy_end, "--fy-end"), _iso(a.fy_start, "--fy-start"), _iso(a.as_of, "--as-of")
+    if _company(src):
+        return _make_company(a, src, fy_end, fy_start, as_of)
+    if not a.company or not fy_end:
+        raise Stop("자료 폴더로 만들 때는 --company 와 --fy-end 를 주십시오(회사 감사 폴더를 주면 감사건.json 값을 씁니다)")
     if as_of and as_of > fy_end:
         raise Stop(f"중간감사 기준일 {as_of} 이 결산일 {fy_end} 보다 뒤입니다")
     if fy_start and not fy_start <= (as_of or fy_end):
@@ -301,19 +403,66 @@ def cmd_make(a) -> int:
     if a.pm is not None and a.pm <= 0:
         raise Stop("수행중요성(--pm)은 0 보다 큰 금액이어야 합니다")
     d = src / _name(fy_end, as_of)
+    tb = _pick_tb(a.tb, src, d)
     if not (d / "_색인" / "감사건.json").is_file():
         folder.scaffold(d, a.company, fy_end, "계속감사", fiscal_year_start=fy_start)
     s = _sync(src, d)
     std = _set_std(d, a.pm, a.risk, as_of)
+    _use_tb(d, tb)
     _read(d)
+    tbl = _tb_lines(d)
     wtb = _wtb(d)
     res = stdwp.make(d, a.area, None, a.force)
     note = _tb_note(d)
-    lines = [f"감사 폴더: {d}", *_sync_lines(s), f"정산표: {wtb}", _std_line(std), *([note] if note else [])]
+    lines = [f"감사 폴더: {d}", *_sync_lines(s), *tbl, f"정산표: {wtb}", _std_line(std), *([note] if note else [])]
     lines += [f"만듦  {x['code']}  계정 {x['accounts']}개  {x['file']}" + _feeds(x) for x in res["made"]]
     lines += [f"건너뜀 {x['code']}  {x['why']}" for x in res["skipped"]]
     lines += _unassigned(res)
     _out(a, {"folder": str(d), "sync": s, "wtb": str(wtb), "std": std, "tb_note": note, **res}, lines)
+    return 0
+
+
+def _make_company(a, d: Path, fy_end: str | None, fy_start: str | None, as_of: str | None) -> int:
+    """회사 감사 폴더에 바로 만든다. 받은자료는 읽기만 하고 감사건.json 의 회사 이름 · 결산일 · 사업연도를 쓴다."""
+    from audit import folder, stdtb, stdwp
+
+    case = _case(d)
+    comp = case.get("company")
+    co = comp.get("name") if isinstance(comp, dict) else comp
+    ye = str(case.get("fiscal_year_end") or "")[:10]
+    if not ye:
+        raise Stop(f"감사건.json 에 결산일(fiscal_year_end)이 없습니다: {d}")
+    if fy_end and fy_end != ye:
+        raise Stop(f"--fy-end {fy_end} 이 이 감사 폴더의 결산일 {ye} 과 다릅니다. 회사 감사 폴더는 감사건.json 의 결산일을 씁니다")
+    if a.company and co and a.company != co:
+        raise Stop(f"--company {a.company} 가 이 감사 폴더의 회사 이름 {co} 과 다릅니다. 회사 감사 폴더는 감사건.json 의 이름을 씁니다")
+    start = folder.fiscal_start(case).isoformat()
+    if fy_start and fy_start != start:
+        raise Stop(f"--fy-start {fy_start} 이 이 감사 폴더의 사업연도 시작 {start} 과 다릅니다. 회사 감사 폴더는 감사건.json 의 사업연도를 씁니다")
+    if as_of and as_of > ye:
+        raise Stop(f"중간감사 기준일 {as_of} 이 결산일 {ye} 보다 뒤입니다")
+    if not _sources(d / RECEIVED)[0]:
+        raise Stop(f"읽을 엑셀 · CSV 파일이 없습니다: {d / RECEIVED}")
+    _check_areas(a.area)
+    if a.pm is not None and a.pm <= 0:
+        raise Stop("수행중요성(--pm)은 0 보다 큰 금액이어야 합니다")
+    tb = _pick_tb(a.tb, d, d)
+    out = d / WTB_CO
+    if out.exists() and not stdtb.is_ours(out):
+        raise Stop(f"{out} 은 표준조서가 만든 정산표가 아닙니다. 덮지 않았습니다")
+    std = _set_std(d, a.pm, a.risk, as_of)
+    _use_tb(d, tb)
+    _read(d)
+    tbl = _tb_lines(d)
+    wtb = _wtb(d)
+    res = stdwp.make(d, a.area, str(wtb), a.force)
+    note = _tb_note(d)
+    lines = [f"감사 폴더: {d}(회사 감사 폴더. 「{RECEIVED}」 는 읽기만 하고 복사하지 않습니다)", *tbl, f"정산표: {wtb}",
+             _std_line(std), *([note] if note else [])]
+    lines += [f"만듦  {x['code']}  계정 {x['accounts']}개  {x['file']}" + _feeds(x) for x in res["made"]]
+    lines += [f"건너뜀 {x['code']}  {x['why']}" for x in res["skipped"]]
+    lines += _unassigned(res)
+    _out(a, {"folder": str(d), "company_folder": True, "sync": None, "wtb": str(wtb), "std": std, "tb_note": note, **res}, lines)
     return 0
 
 
@@ -322,16 +471,21 @@ def cmd_refresh(a) -> int:
 
     src = Path(a.src).resolve()
     _check_areas(a.area)
-    d = _find(src, _iso(a.as_of, "--as-of"))
+    d = _where(src, _iso(a.as_of, "--as-of"))
+    co = d == src
     if a.pm is not None and a.pm <= 0:
         raise Stop("수행중요성(--pm)은 0 보다 큰 금액이어야 합니다")
-    s = _sync(src, d)
+    tb = _pick_tb(a.tb, src, d)
+    s = None if co else _sync(src, d)
     std = _set_std(d, a.pm, a.risk, None)
+    _use_tb(d, tb)
     _read(d)
+    tbl = _tb_lines(d)
     wtb = _wtb(d)
-    res = stdwp.refresh(d, a.area, None)
+    res = stdwp.refresh(d, a.area, _wtb_path(d))
     note = _tb_note(d)
-    lines = [f"감사 폴더: {d}", *_sync_lines(s), f"정산표: {wtb}", _std_line(std), *([note] if note else [])]
+    head = f"감사 폴더: {d}" + (f"(회사 감사 폴더. 「{RECEIVED}」 는 읽기만 합니다)" if co else "")
+    lines = [head, *(_sync_lines(s) if s else []), *tbl, f"정산표: {wtb}", _std_line(std), *([note] if note else [])]
     for x in res["done"]:
         extra = []
         if x.get("added"):
@@ -352,7 +506,7 @@ def cmd_refresh(a) -> int:
 def cmd_fill(a) -> int:
     from audit import stdwp
 
-    d = _find(Path(a.src).resolve(), _iso(a.as_of, "--as-of"))
+    d = _where(Path(a.src).resolve(), _iso(a.as_of, "--as-of"))
     try:
         patch = json.loads(Path(a.patch).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -365,8 +519,8 @@ def cmd_fill(a) -> int:
 def cmd_check(a) -> int:
     from audit import stdwp
 
-    d = _find(Path(a.src).resolve(), _iso(a.as_of, "--as-of"))
-    res = stdwp.check(d)
+    d = _where(Path(a.src).resolve(), _iso(a.as_of, "--as-of"))
+    res = stdwp.check(d, _wtb_path(d))
     lines, bad = [f"감사 폴더: {d}"], False
     for x in res:
         msg = [f"{x['code']}  정산표 {x['source']} · 씌움 {x['refreshed']}"]
@@ -397,15 +551,15 @@ def cmd_check(a) -> int:
 def cmd_roll(a) -> int:
     from audit import stdwp
 
-    prev = _find(Path(a.prev).resolve(), _iso(a.prev_as_of, "--prev-as-of"), "--prev-as-of")
-    d = _find(Path(a.src).resolve(), _iso(a.as_of, "--as-of"))
+    prev = _where(Path(a.prev).resolve(), _iso(a.prev_as_of, "--prev-as-of"), "--prev-as-of")
+    d = _where(Path(a.src).resolve(), _iso(a.as_of, "--as-of"))
     if prev.resolve() == d.resolve():
         raise Stop(f"옮길 곳과 옮겨 올 곳이 같은 감사 폴더입니다: {d.name}. "
                    "같은 자료 폴더의 중간감사 조서를 기말감사로 옮기면 --prev-as-of <중간감사 기준일> 을 주십시오")
     if _basis(prev) >= _basis(d):
         raise Stop(f"옮겨 올 조서({prev.name}, 기준일 {_basis(prev)})가 옮길 곳({d.name}, 기준일 {_basis(d)})보다 늦거나 같습니다. "
                    "작년 · 앞 기간 조서를 올해 · 뒤 기간으로만 옮깁니다")
-    res = stdwp.roll(prev, d, None)
+    res = stdwp.roll(prev, d, _wtb_path(d))
     lines = [f"작년 {prev} → 올해 {d}"]
     lines += [f"옮김 {x['file']}" + (f"  ({x['skip']})" if x.get("skip") else "") for x in res["moved"]]
     lines += [f"씌움 {x['code']}" for x in res["refresh"]["done"]]
@@ -423,14 +577,15 @@ def _parser() -> argparse.ArgumentParser:
 
     def common(p, folder_arg: bool = True):
         if folder_arg:
-            p.add_argument("src", help="자료 폴더(시산표 · 전기 재무제표 · 분개장 · 매출채권 명세가 있는 곳)")
+            p.add_argument("src", help="자료 폴더(시산표 · 전기 재무제표 · 분개장 · 매출채권 명세가 있는 곳) 또는 "
+                                       "회사 감사 폴더(_색인/감사건.json 과 「00 받은자료」 가 있는 곳)")
         p.add_argument("--as-of", default=None, help="중간감사 기준일(그 감사 폴더를 고를 때)")
         p.add_argument("--json", action="store_true")
 
     m = sub.add_parser("make", help="정산표와 표준조서를 만든다")
     common(m)
-    m.add_argument("--company", required=True, help="회사 이름(조서 머리)")
-    m.add_argument("--fy-end", required=True, help="결산일(사업연도 끝) 2025-12-31")
+    m.add_argument("--company", default=None, help="회사 이름(조서 머리). 회사 감사 폴더면 감사건.json 값을 쓴다")
+    m.add_argument("--fy-end", default=None, help="결산일(사업연도 끝) 2025-12-31. 회사 감사 폴더면 감사건.json 값을 쓴다")
     m.add_argument("--fy-start", default=None, help="사업연도 시작일(반기 · 짧은 사업연도만)")
     for p in (m, r := sub.add_parser("refresh", help="바뀐 자료로 정산표와 표준조서를 다시 씌운다")):
         if p is r:
@@ -438,6 +593,7 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument("--pm", type=float, default=None, help="수행중요성(감사인이 정한 금액). 4000C .02 금액 단위 표본에 쓴다")
         p.add_argument("--risk", choices=RISKS, default=None, help="표본 위험 수준(기본 · 낮음 · 보통 · 높음)")
         p.add_argument("--area", nargs="*", default=None, help="조서번호(4000C 4000A …). 비우면 정산표에 계정이 있는 영역")
+        p.add_argument("--tb", default=None, help="정산표에 쓸 시산표 파일(경로 또는 이름). 주지 않으면 시산표로 읽히는 판이 가장 높은 것, auto 는 고른 것을 지운다")
     m.add_argument("--force", action="store_true", help="있는 표준조서를 다시 그린다(회계사 글은 옮긴다)")
     m.set_defaults(func=cmd_make)
     r.set_defaults(func=cmd_refresh)

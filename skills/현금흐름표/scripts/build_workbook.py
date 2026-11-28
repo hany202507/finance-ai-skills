@@ -672,7 +672,11 @@ def 만들기(r, 경로, 회사="", 기간=("", ""), 메모=(), 기말BS=None):
     for x in r.독립["A"]:
         독.cell(row=row, column=1, value=x["코드"]); 독.cell(row=row, column=2, value=x["계정"])
         독.cell(row=row, column=5, value=f"=SUMIFS({J['N']},{J['D']},A{row})").number_format = NUM
-        독.cell(row=row, column=11, value=f'=IF(ROUND(E{row},0)=0,"PASS","FAIL")')
+        if x.get("DC확인"):      # 확정기여형(DC) 부담금으로 보이는 퇴직급여 현금분은 FAIL 이 아니라 회계사 확인
+            독.cell(row=row, column=11, value=f'=IF(ROUND(E{row},0)=0,"PASS","확인 필요")')
+            독.cell(row=row, column=12, value=f"확정기여형(DC) 부담금인지 확인. 근거: {x['DC확인']}")
+        else:
+            독.cell(row=row, column=11, value=f'=IF(ROUND(E{row},0)=0,"PASS","FAIL")')
         row += 1
     if row == a시작:
         독.cell(row=row, column=2, value="해당 계정 없음"); row += 1

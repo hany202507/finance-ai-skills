@@ -193,6 +193,8 @@ def 실행(분개, 전기BS, 계정마스터=None, 정책=None, 기말BS=None, �
     r.현금계정 = 현금계정
     for c in 현금계정:
         n = 계정[c]["계정"].replace(" ", "").replace(".", "")
+        if not (기초[c] or 차[c] or 대[c]):
+            continue          # 계정 마스터에만 있고 잔액도 거래도 없는 계정은 묻지 않는다(2026-11-28)
         if any(k in n for k in ("정기예금", "정기적금", "예적금")) and (계정[c]["근거"] or "").startswith("키워드"):
             r.확인.insert(0, ("정책·질문", f"{계정[c]['계정']}({c})을 현금성자산으로 봤다(잔액 {r.기말.get(c, 0) if not 잔액열어둠 else '열어둠'}). "
                                       f"취득일부터 만기 3개월 이내가 아니면 투자활동(단기금융상품)이다. 사용자에게 묻고, 아니라면 "
@@ -992,6 +994,10 @@ def 비현금성손익(이름):
     return any(k in n for k in _비현금손익) and "외화환산" not in n and "외환차" not in n
 
 
+_퇴직충당 = ("퇴직급여충당", "퇴직급여부채", "확정급여채무", "퇴직연금미지급")
+_DC말 = ("DC", "확정기여", "퇴직연금")
+
+
 def _독립검산(r):
     계정 = r.계정
     현금분 = defaultdict(int)
@@ -1000,10 +1006,19 @@ def _독립검산(r):
     쓰인 = {x["코드"] for v in r.전표.values() for x in v}
     # A. 비현금 성격 손익(감가상각비·상각비·대손상각비·평가·손상·처분손익)은 현금이 오가면 안 된다
     A = []
+    충당 = any(x["구분"] == "부채" and any(k in x["계정"].replace(" ", "") for k in _퇴직충당) for x in 계정.values())
     for c in sorted(쓰인, key=str):
         a = 계정[c]
         if a["구분"] in ("수익", "비용") and 비현금성손익(a["계정"]):
-            A.append({"코드": c, "계정": a["계정"], "현금분": 현금분.get(c, 0), "통과": 현금분.get(c, 0) == 0})
+            x = {"코드": c, "계정": a["계정"], "현금분": 현금분.get(c, 0), "통과": 현금분.get(c, 0) == 0}
+            if not x["통과"] and a["구분"] == "비용" and "퇴직급여" in a["계정"].replace(" ", ""):
+                # 확정기여형(DC) 부담금은 보통예금으로 바로 내는 현금 비용이다. 이름만 보고 FAIL 하지 않는다(2026-11-28)
+                적요근거 = any(any(k in (l.get("적요") or "").upper() for k in _DC말)
+                            for t in r.직접행 if t["상대코드"] == c for l in r.전표.get(t["전표"], []))
+                if 적요근거 or not 충당:
+                    x["통과"] = None
+                    x["DC확인"] = "적요(DC · 확정기여 · 퇴직연금)" if 적요근거 else "퇴직급여충당부채 계정 없음"
+            A.append(x)
     # B. 추적 계정에서 투자·재무로 간 현금은 그 계정의 비현금 대체액과 잔액이 허락하는 범위 안이어야 한다
     대체 = defaultdict(int)       # (계정, 활동, 방향) → 금액
     원줄 = {}
@@ -1100,7 +1115,10 @@ def _독립검산(r):
     r.독립 = {"A": A, "B": B, "C": C}
     r.독립통과 = all(x["통과"] is not False for k in "ABC" for x in r.독립[k])
     for x in A:
-        if not x["통과"]:
+        if x.get("DC확인"):
+            r.확인.append(("독립검산", f"확정기여형(DC) 부담금인지 확인: {x['계정']}({x['코드']}) 현금분 {x['현금분']:,}. "
+                                      f"근거 {x['DC확인']}. DC 면 영업(종업원에 대한 유출)이 맞다", x["현금분"]))
+        elif not x["통과"]:
             r.확인.append(("독립검산", f"{x['계정']}은 비현금 성격인데 현금분 {x['현금분']:,}가 있다. 분개 확인", x["현금분"]))
     for x in B:
         if x["통과"] is False:

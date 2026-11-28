@@ -1610,6 +1610,7 @@ def _read_aging(path: Path, fy_end=None) -> list[dict]:
     sheet, c, rows, above, hdr = tabs[0]
     total = over = 0.0
     n = 0
+    names: set[str] = set()
     buckets = {}
     for i, h in enumerate(hdr):
         if BUCKET_RE.match(h) and i != c.get("over90"):
@@ -1621,11 +1622,14 @@ def _read_aging(path: Path, fy_end=None) -> list[dict]:
         if v is None:
             continue
         n += 1
+        if "party" in c and _cell(r, c["party"]) not in (None, ""):
+            names.add(str(_cell(r, c["party"])).strip())
         total += v
         if "over90" in c:
             over += _num(_cell(r, c["over90"])) or 0.0
         for i, (h, s) in buckets.items():
             buckets[i] = (h, s + (_num(_cell(r, i)) or 0.0))
+    n = len(names) or n                     # 세로 꼴(거래처마다 구간 줄이 여럿)은 거래처 이름 수로 센다(2026-11-28)
     facts = [_fact(f"연령분석표 합계 {_won(total)}", total, sheet), _fact(f"거래처 수 {n}곳", n, sheet)]
     for h, s in buckets.values():
         facts.append(_fact(f"{h} {_won(s)}", s, sheet))
@@ -2056,6 +2060,23 @@ def read_failure(path: Path, kind: str) -> str | None:
     return f"{READ_FAIL}: 머리줄에서 못 찾은 열 {names}(가장 가까운 머리줄: '{sheet}' 시트 {row}행)"
 
 
+VERTICAL_AGING_HEADS = ("연령", "경과기간", "경과일수", "aging")
+BUCKET_VALUE_RE = re.compile(r"\d+\s*(?:일|개월|월|년)|미도래|미경과")
+
+
+def _vertical_aging(path: Path) -> bool:
+    """세로 꼴 연령분석표(거래처 · 연령 구간 · 금액이 한 줄씩)면 참(2026-11-28). 머리에 「연령」 · 「경과기간」 같은 낱말이 든 열이
+    있고 그 열 글자 값 절반 넘게가 「30일 이내」 · 「31~60일」 · 「1년 초과」 · 「미도래」 같은 구간 이름이어야 한다."""
+    for _, c, rows, _, hdr in _tables(path, [["party"], ["ar_total"]], []):
+        for i, h in enumerate(hdr):
+            if i in c.values() or not any(w in str(h).lower() for w in VERTICAL_AGING_HEADS):
+                continue
+            vals = [_norm(_cell(r, i)) for r in rows if not _is_total_row(r) and isinstance(_cell(r, i), str) and _cell(r, i).strip()]
+            if vals and sum(1 for v in vals if BUCKET_VALUE_RE.search(v)) * 2 > len(vals):
+                return True
+    return False
+
+
 def sniff_kind(path: Path) -> str | None:
     """엑셀 머리줄로 종류를 판별한다. 분개장 · 연령분석표 · 고정자산대장 · 급여대장 순으로 본다.
     시산표는 회사제시 폴더와 판 규칙으로만 정한다(계정명세서와 머리줄이 겹친다)."""
@@ -2067,6 +2088,8 @@ def sniff_kind(path: Path) -> str | None:
     if any(t["form"] in ("두 계정 칸", LEDGER_FORM) or "code" in t["cols"] or "name" in t["cols"] for t in journal_tables(path)):
         return JOURNAL
     if any("over90" in t[1] for t in _tables(path, [["ar_total"], ["over90"]], [])):
+        return AGING
+    if _vertical_aging(path):
         return AGING
     for _, c, _, _, _ in _tables(path, [["acq_cost", "acq_end"]], FIXED_OPT):
         cost = "acq_cost" in c or ("acq_beg" in c and ("dep_cur" in c or "dep_end" in c))     # 변동 꼴 대장은 상각 열이 있어야 한다

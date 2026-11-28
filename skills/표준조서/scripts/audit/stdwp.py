@@ -1575,6 +1575,16 @@ def refresh(d: Path, codes: list[str] | None = None, wtb: str | None = None) -> 
             stopped.append({"code": code, "file": str(path), "why": BUSY, "busy": True})
             continue
         if areas()[code]["main"] == "none":
+            # 금액 표가 없어도 씌운 시각은 적는다. 적지 않으면 정산표를 다시 만든 뒤 check 가 늘 「정산표가 더 새로움」 을 낸다(2026-11-28)
+            wb = load_workbook(path)
+            try:
+                meta = _meta(wb)
+                meta["source"] = tb["file"]
+                meta["refreshed"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+                _set_meta(wb, meta)
+                _save(wb, path)
+            finally:
+                wb.close()
             done.append({"code": code, "file": str(path), "added": [], "gone": [], "note": "금액 표 없는 조서"})
             continue
         wb = load_workbook(path)
@@ -1795,10 +1805,10 @@ def fill(d: Path, code: str, patch: dict) -> dict:
 
 
 # ---------------------------------------------------------------- 점검
-def check(d: Path) -> list[dict]:
+def check(d: Path, wtb: str | None = None) -> list[dict]:
     d = Path(d)
     try:
-        src = source(d)
+        src = source(d, wtb)
         src_m = datetime.fromtimestamp(src.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
     except Problem:
         src_m = None

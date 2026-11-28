@@ -19,6 +19,7 @@ from pathlib import Path
 from . import folder, reader
 
 PRIOR_FS = "전기 재무제표"
+TB_PICK: str | None = None      # 감사인이 고른 시산표(감사 폴더 기준 상대 경로). 비우면 판이 가장 높은 것(표준조서 --tb, 2026-11-28)
 
 
 def _docs(d: Path) -> dict:
@@ -37,7 +38,19 @@ def _tb_files(d: Path) -> list[tuple[Path, str | None]]:
         if f.get("role") == "received" and f.get("kind") == reader.TB and Path(f["path"]).suffix.lower() in reader.READABLE:
             found.append((folder._version_key((f.get("version") or "v0")[1:]), f))
     found.sort(key=lambda x: x[0], reverse=True)
+    if TB_PICK:
+        found = [x for x in found if x[1]["path"] == TB_PICK]
     return [(Path(d) / f["path"], f.get("version")) for _, f in found]
+
+
+def tb_candidates(d: Path) -> list[tuple[str, str | None]]:
+    """회사제시 시산표 · 재무제표 받은자료 전부(상대 경로, 판). 판이 높은 것부터. TB_PICK 과 상관없다."""
+    found = []
+    for f in _docs(d)["files"]:
+        if f.get("role") == "received" and f.get("kind") == reader.TB and Path(f["path"]).suffix.lower() in reader.READABLE:
+            found.append((folder._version_key((f.get("version") or "v0")[1:]), f))
+    found.sort(key=lambda x: x[0], reverse=True)
+    return [(f["path"], f.get("version")) for _, f in found]
 
 
 def _tb_file(d: Path) -> tuple[Path, str | None] | None:

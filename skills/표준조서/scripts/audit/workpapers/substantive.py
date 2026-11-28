@@ -826,19 +826,82 @@ def _bucket_head(h: str, st: dict) -> bool:
     return (bool(re.search(r"\d", h)) and any(u in h for u in st["bucket_units"])) or any(w in h for w in st["bucket_words"])
 
 
+AGING_KINDS = (reader.AGING, "대손충당금 연령표")   # 연령 구간을 읽는 받은자료 종류. 회사가 만든 대손충당금 연령표는 연령분석표 다음에 본다(2026-11-28)
+
+
+def _bucket_order(name: str) -> float:
+    """연령 구간 이름의 정렬 열쇠(일 수). 미도래 · 미경과는 맨 앞, 「1년 초과」 처럼 초과는 같은 수의 구간 뒤. 못 읽으면 맨 뒤."""
+    s = reader._norm(name)
+    if any(w in s for w in ("미도래", "미경과")):
+        return -1.0
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(일|개월|월|년)?", s)
+    if not m:
+        return float("inf")
+    unit = {"일": 1, "개월": 30, "월": 30, "년": 365}.get(m.group(2) or "", None)
+    if unit is None:                                   # 「31~60일」 처럼 단위가 뒤 숫자에만 붙은 꼴
+        u = re.search(r"(일|개월|월|년)", s)
+        unit = {"일": 1, "개월": 30, "월": 30, "년": 365}[u.group(1)] if u else 1
+    return float(m.group(1)) * unit + (0.5 if any(w in s for w in ("초과", "이상", "over")) else 0.0)
+
+
+def _vertical_col(hdr: list[str], c: dict, rows: list, st: dict) -> int | None:
+    """세로 꼴 연령분석표(거래처 · 연령 구간 · 금액 한 줄씩)의 연령 구간 열. 머리에 bucket_col_words 낱말이 있고
+    그 열 값(글자) 절반 넘게가 구간 이름(숫자 + 단위, 미도래 · 미경과)이면 그 열. 없으면 None."""
+    words = [reader._norm(w).lower() for w in st.get("bucket_col_words") or []]
+    for i, h in enumerate(hdr):
+        if i in c.values() or not any(w and w in str(h).lower() for w in words):
+            continue
+        vals = [reader._cell(r, i) for r in rows if not reader._is_total_row(r)]
+        vals = [reader._norm(v) for v in vals if isinstance(v, str) and v.strip()]
+        if vals and sum(1 for v in vals if _bucket_head(v, st)) * 2 > len(vals):
+            return i
+    return None
+
+
+def _aging_result(ctx: dict, st: dict, rel: str, sheet: str, buckets: list, total: float) -> dict:
+    allow = [r for r in ctx["tb"] if r["area"] == "C" and not r["pl"] and any(k in reader._norm(r["name"]) for k in st["allowance_names"])]
+    recv = [r for r in ctx["tb"] if recalc.in_group(r["code"], r["name"], "receivable") and r not in allow and not r["pl"]]
+    return {"buckets": buckets, "total": reader._int(total),
+            "source": f"{rel} '{sheet}' 시트", "allowance": reader._int(-sum(r["disp"] for r in allow)),
+            "allowance_names": list(dict.fromkeys(r["name"] for r in allow)),
+            "receivable": reader._int(sum(r["disp"] for r in recv))}
+
+
 def aging(ctx: dict) -> dict | None:
     """연령분석표의 연령 구간별 합계. {"buckets": [(구간, 금액)], "total"(합계 열), "source", "allowance"(회사 계상 충당금, 양수),
-    "allowance_names", "receivable"(시산표 채권 잔액, 충당금 차감 전)}. 연령 구간 열이 없으면 None."""
+    "allowance_names", "receivable"(시산표 채권 잔액, 충당금 차감 전)}. 연령 구간을 못 찾으면 None.
+    연령분석표를 먼저, 없으면 회사가 만든 대손충당금 연령표를 본다. 두 꼴을 읽는다. 가로 꼴은 구간마다 열이 있는 표(머리 「30일 이내」 · 「31~60일」 …). 세로 꼴은 거래처마다 「연령 구간」
+    열 하나와 금액 열이 있는 표로, 구간 이름별로 금액을 더하고 구간 순서(일 수)대로 놓는다(2026-11-28)."""
     d = ctx["d"]
     st = recalc.defs()["loss_allowance"]
-    for rel in figures.received(d, reader.AGING):
+    rels = [r for k in AGING_KINDS for r in figures.received(d, k)]
+    for rel in rels:
         if Path(rel).suffix.lower() not in reader.READABLE:
             continue
         tabs = reader.asof_tabs(reader._tables(d / rel, [["party"], ["ar_total"]], []), common.case(d).get("fiscal_year_end"))
         for sheet, c, rows, _, hdr in tabs:
             cols = [i for i, h in enumerate(hdr) if i not in c.values() and _bucket_head(h, st)]
             if not cols:
-                continue
+                vi = _vertical_col(hdr, c, rows, st)
+                if vi is None:
+                    continue
+                sums: dict[str, float] = {}
+                total = 0.0
+                for r in rows:
+                    if reader._is_total_row(r) or reader._cell(r, c["party"]) in (None, ""):
+                        continue
+                    v = reader._num(reader._cell(r, c["ar_total"]))
+                    b = reader._cell(r, vi)
+                    if v is None:
+                        continue
+                    total += v
+                    name = str(b).strip() if b not in (None, "") else "구간 빈 칸"
+                    sums[name] = sums.get(name, 0.0) + v
+                if not sums:
+                    continue
+                common.note_read(rel)
+                order = sorted(sums, key=lambda k: (k == "구간 빈 칸", _bucket_order(k), list(sums).index(k)))
+                return _aging_result(ctx, st, rel, sheet, [(k, reader._int(sums[k])) for k in order], total)
             sums = {i: 0.0 for i in cols}
             seen = set()
             total = 0.0
@@ -859,12 +922,7 @@ def aging(ctx: dict) -> dict | None:
                 continue
             common.note_read(rel)
             heads = _raw_heads(d / rel, sheet, hdr)
-            allow = [r for r in ctx["tb"] if r["area"] == "C" and not r["pl"] and any(k in reader._norm(r["name"]) for k in st["allowance_names"])]
-            recv = [r for r in ctx["tb"] if recalc.in_group(r["code"], r["name"], "receivable") and r not in allow and not r["pl"]]
-            return {"buckets": [(heads.get(i, hdr[i]), reader._int(sums[i])) for i in cols], "total": reader._int(total),
-                    "source": f"{rel} '{sheet}' 시트", "allowance": reader._int(-sum(r["disp"] for r in allow)),
-                    "allowance_names": list(dict.fromkeys(r["name"] for r in allow)),
-                    "receivable": reader._int(sum(r["disp"] for r in recv))}
+            return _aging_result(ctx, st, rel, sheet, [(heads.get(i, hdr[i]), reader._int(sums[i])) for i in cols], total)
     return None
 
 
@@ -883,9 +941,9 @@ def _raw_heads(path: Path, sheet: str, hdr: list[str]) -> dict:
 def _sheet_allowance(b, ctx: dict, area: dict) -> str | None:
     ag = aging(ctx)
     if ag is None:
-        return f"「{ALLOWANCE}」: 연령 구간 열이 있는 연령분석표를 받으면 만듭니다"
+        return f"「{ALLOWANCE}」: 연령 구간(구간별 열 또는 거래처마다 「연령 구간」 열)이 있는 연령분석표를 받으면 만듭니다"
     ws, row = b.sheet(ALLOWANCE, widths=[34, 20, 14, 20, 40])
-    _basis(ws, f"연령분석표의 연령 구간 열을 엔진이 더했다({ag['source']}). 적립율과 개별평가 충당금은 감사인이 적고 재계산 충당금은 수식이다. "
+    _basis(ws, f"연령분석표의 연령 구간별 금액을 엔진이 더했다({ag['source']}). 적립율과 개별평가 충당금은 감사인이 적고 재계산 충당금은 수식이다. "
                "회사 계상 충당금은 시산표의 충당금 계정이다", 5)
     ws.row_dimensions[6].height = 28
     ref = wp.sheet_ref(ALLOWANCE)

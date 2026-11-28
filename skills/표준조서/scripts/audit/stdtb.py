@@ -8,7 +8,9 @@
   비교 줄 · 전기   analysis.engine.Engine.compare_lines 의 이름 짝(label_aliases · 계정 사전 id)만. AI 짝(_색인/전기과목짝.json)은 쓰지 않는다
 
   accounts(d)                    [{code, name, line, compare_line, area, section, cur, prior, prior_basis}], 재무제표 줄
-  build(d, as_of=None) -> Path   8000 감사완결/8100B_정산표.xlsx (계정별 · 재무제표 · 수정 제안). 있던 파일의 수정 제안 줄은 옮긴다
+  build(d, as_of=None, out=None) -> Path   8000 감사완결/8100B_정산표.xlsx (계정별 · 재무제표 · 수정 제안). 있던 파일의 수정 제안 줄은 옮긴다.
+                                 out 을 주면 그 경로(감사 폴더 기준 상대 경로)에 쓴다(회사 감사 폴더 모드, 2026-11-28)
+  is_ours(path) -> bool          이 모듈이 만든 정산표인지(다른 스킬이 만든 정산표를 덮지 않으려고)
 
 금액은 시산표 부호(차변 +)이고, 「재무제표」 시트만 표시 부호(부채 · 자본 · 수익 양수)다. stdwp.read_tb 가 읽는 꼴이다.
 """
@@ -25,6 +27,7 @@ from . import figures, prior as prior_mod, style
 from .analysis import defs
 
 OUT = Path("8000 감사완결") / "8100B_정산표.xlsx"
+TITLE = "8100B 정산표(분석 없이 받은자료에서 만듦)"
 SIGN = {"자산": 1, "비용": 1, "부채": -1, "자본": -1, "수익": -1}
 BS = ("자산", "부채", "자본")
 ADJ_HEAD = ["이슈", "계정코드", "계정명", "적요", "차변", "대변", "반영 여부", "근거"]
@@ -201,14 +204,31 @@ def _row_head(ws, r: int, names: list[str], widths: list[float]) -> None:
         ws.column_dimensions[get_column_letter(i)].width = w
 
 
-def build(d: Path, as_of: str | None = None) -> Path:
-    """정산표 파일을 (다시) 쓴다. as_of 는 중간감사 기준일(없으면 감사건 결산일)."""
+def is_ours(path: Path) -> bool:
+    """이 모듈이 만든 정산표면 참. 「계정별」 시트 A1 이 TITLE 이다. 읽지 못하면 거짓(덮지 않는다)."""
+    try:
+        wb = load_workbook(path, read_only=True)
+    except Exception:  # noqa: BLE001
+        return False
+    try:
+        return "계정별" in wb.sheetnames and str(wb["계정별"]["A1"].value or "") == TITLE
+    except Exception:  # noqa: BLE001
+        return False
+    finally:
+        wb.close()
+
+
+def build(d: Path, as_of: str | None = None, out: Path | None = None) -> Path:
+    """정산표 파일을 (다시) 쓴다. as_of 는 중간감사 기준일(없으면 감사건 결산일).
+    out 은 감사 폴더 기준 상대 경로(없으면 OUT). 그 자리에 이 모듈이 만들지 않은 파일이 있으면 덮지 않고 FileExistsError."""
     d = Path(d)
     case = json.loads((d / "_색인" / "감사건.json").read_text(encoding="utf-8"))
     company = (case.get("company") or {}).get("name") or ""
     ye = str(as_of or case.get("fiscal_year_end") or "")[:10]
+    out = d / (out or OUT)
+    if out.exists() and not is_ours(out):
+        raise FileExistsError(f"{out} 은 표준조서가 만든 정산표가 아닙니다. 덮지 않았습니다")
     got = accounts(d)
-    out = d / OUT
     old_adj = _old_adjustments(out)
     wb = Workbook()
     wb.remove(wb.active)
@@ -228,7 +248,7 @@ def build(d: Path, as_of: str | None = None) -> Path:
     adj_last = adj_first + max(ADJ_ROWS, len(old_adj) + 50) - 1
 
     ws = wb.create_sheet("계정별", 0)
-    r = _head(ws, "8100B 정산표(분석 없이 받은자료에서 만듦)", company, ye,
+    r = _head(ws, TITLE, company, ye,
               f"시산표: {got['tb_path'] or '-'}. 금액은 시산표 부호(차변 +). 전기는 계정마다 원천 우선순위로 정한 잔액(출처 열)")
     head = ["코드", "계정명", "비교 줄(표시과목)", "영역", "구분", "전기", "당기(회사제시)", "수정 차변", "수정 대변",
             "당기(수정 후 최종)", "증감", "증감률", "관련 조서", "전기 출처"]
