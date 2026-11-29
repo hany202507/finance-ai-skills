@@ -2,7 +2,8 @@
 
 읽는 것  00 받은자료/중소기업감면/중소감면_입력.xlsx (`--template` 빈 양식, `--sample` 합성 회사, `--input` 다른 파일),
          신고건.json 의 fy_start · fy_end · 「상시근로자」(ctax employ, 회사 시트 인원이 비었을 때)
-쓰는 것  2 조서/중소감면_검증.xlsx, 2 조서/중소감면_법정서식.pdf(법제처 별지 제2호서식 위에 값), _색인/중소감면.json,
+쓰는 것  2 조서/중소감면_검증.xlsx, 2 조서/중소감면_법정서식.pdf(법제처 별지 제2호서식 · 8호 부표2 · 4호 · 8호(갑) · 부표3 위에 값),
+         _색인/중소감면.json,
          신고건.json 의 「중소기업특별세액감면」
 끝 코드  0 검산 모두 통과, 1 확인할 검산 · 엔진 대조 불일치가 있음, 2 입력 없음 · 읽지 못함
 """
@@ -109,7 +110,8 @@ def main(argv: list[str] | None = None) -> int:
             "min_tax": r["min_tax"], "min_tax_cut": r["mt_cut"], "limit_over": r["limit_over"], "chosen": r["chosen"],
             "total": r["total"], "employ_credit": {"now": r["emp_now"], "carry": r["emp_carry"]},
             "staff_from": inp.staff_from, "excel": back, "confirm": r["notes"], "workbook": case.rel(out), "input": str(src),
-            "law_pdf": case.rel(pdf_out) if legal.get("written") else None}
+            "law_pdf": case.rel(pdf_out) if legal.get("written") else None,
+            "law_pdf_forms": legal.get("forms", []), "law_pdf_checks": legal.get("checks", [])}
     case.write_json(OUT_JSON, data)
 
     wrote = False
@@ -141,9 +143,17 @@ def main(argv: list[str] | None = None) -> int:
         print("엑셀 재계산을 하지 않았습니다. 워크북을 엑셀로 열면 수식이 계산됩니다(엔진 대조 · 검산은 「목록」 시트)")
     if legal.get("written"):
         print(f"법정서식 PDF {legal['pages']}쪽(법제처 별지 제2호서식 위에 값 {legal['cells']}칸): {case.rel(pdf_out)}")
+        if legal.get("forms"):
+            ok = [c for c in legal["checks"] if c["ok"]]
+            print(f"함께 낸 서식(값 {legal['more_cells']}칸): {' · '.join(legal['forms'])}. "
+                  f"서식 사이 대조 {len(legal['checks'])}개 중 {len(ok)}개 일치")
+            for c in legal["checks"]:
+                if not c["ok"]:
+                    print(f"어긋남 서식: {c['check']} (왼쪽 {c['left']:,} · 오른쪽 {c['right']:,})")
+                    code = 1
     else:
         print(f"법정서식 PDF 를 만들지 않았습니다: {legal.get('why', '')}")
-    for text in r["notes"]:
+    for text in r["notes"] + legal.get("notes", []):
         print(f"확인: {text}")
     if not args.keep and not wrote:
         print(f"신고건.json 의 「{INFO_KEY}」 는 사람이 넣은 값이라 고치지 않았습니다. 워크북 값과 다르면 맞추십시오")
