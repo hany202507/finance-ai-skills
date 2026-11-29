@@ -670,7 +670,9 @@ def run(d: Path, mat: dict | None = None) -> dict:
         if not net:
             continue
         rev = {k: -x for k, x in net.items()}
-        match = next((ov for ov in near if id(ov) not in used and _net(ov) == rev), None)
+        # 결산일에 가장 가까운 전표부터 짝짓는다. 같은 금액의 정상 거래(매달 같은 구독료)가 앞에 있으면 그것과 짝지었다
+        # (2026-11-30 도담: 이음네트웍스 1월 환불을 11월 입금과 짝지음, 실제 이중 입금은 12월)
+        match = next((ov for ov in sorted(near, key=lambda v: v.date, reverse=True) if id(ov) not in used and _net(ov) == rev), None)
         if match is not None:
             used.add(id(match))
             hit("post_ye_reversal", match, f"기말 후 {pv.date.isoformat()} {pv.no} 로 반대 분개됨")
