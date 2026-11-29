@@ -256,7 +256,15 @@ def build(d: Path, as_of: str | None = None, out: Path | None = None) -> Path:
     first = r + 1
     S = lambda c: f"'수정 제안'!${c}${adj_first}:${c}${adj_last}"
     row = first
+    # 영역 열은 조서 Lead 가 계정을 싣는 영역과 같게 적는다. 표시과목이 4000S 정의 lines(영업외수익 · 금융수익 …)에 든 손익 계정은
+    # 8100B 기본 영역(P · R)이 아니라 S 다. 0.33.3 까지는 기본 영역을 적어 AI 칸 패치가 「Lead 에 없는 계정코드」 로 거부됐다
+    # (2026-11-30 도담: 이자수익 · 외환차익 · 외화환산이익이 P 로 적힘)
+    from . import stdwp
+    owner = stdwp._line_owner()
     for a in got["accounts"]:
+        if a.get("area"):
+            blk = "BS" if a.get("section") in stdwp.BS_KINDS else "PL"
+            a = dict(a, area=stdwp.eff_area({"block": blk, "line": a.get("compare_line") or a["line"], "area": a["area"]}, owner))
         ws.cell(row, 1, a["code"])
         ws.cell(row, 2, a["name"])
         ws.cell(row, 3, a.get("compare_line") or a["line"])
