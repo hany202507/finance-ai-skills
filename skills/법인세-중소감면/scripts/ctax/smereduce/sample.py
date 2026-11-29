@@ -11,10 +11,14 @@ from datetime import date
 from pathlib import Path
 
 from openpyxl import Workbook
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.datavalidation import DataValidation
 
 from .. import xlsx as X
 from ..inputdef import write_sheet
-from .model import ALIASES, COMPANY_ROWS, DEF_INTRO, EXCLUDED, SOURCE, STARTUP_YEAR, S_CO, definitions
+from .model import ALIASES, COMPANY_ROWS, DEF_INTRO, EXCLUDED, SOURCE, STARTUP_YEAR, S_CO, definitions, load_rules, picks
+
+S_LIST = "목록"     # 고르는 항목의 값 목록(엔진은 읽지 않는다). 회사 시트 B 열의 드롭다운이 이 시트를 가리킨다
 
 COMPANY = {
     "과세연도 시작일": date(2025, 1, 1),
@@ -64,6 +68,33 @@ def write(path: Path, company: dict | None = None, blank: bool = False, drop: tu
         X.cell(ws, i, 4, SOURCE.get(key, ""), wrap=True)
     X.widths(ws, [42, 24, 90, 48])
     write_sheet(wb, definitions(), DEF_INTRO)
+    _dropdowns(wb, ws)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)
     return Path(path)
+
+
+def _dropdowns(wb, ws) -> None:
+    """고르는 항목(업종 · 공제액등이 생긴 사업 · 적용 선택)과 Y · N 항목에 드롭다운. 목록은 「목록」 시트에 둔다."""
+    lists = picks(load_rules())
+    ls = wb.create_sheet(S_LIST)
+    titles = {"industry": "업종", "source": "공제액등이 생긴 사업", "choice": "적용 선택"}
+    X.header(ls, 1, [titles.get(n, n) for n in lists])
+    X.widths(ls, [40, 24, 24])
+    cols = {}
+    for j, (name, opts) in enumerate(lists.items(), start=1):
+        for i, o in enumerate(opts, start=2):
+            ls.cell(i, j, o)
+        col = get_column_letter(j)
+        cols[name] = f"'{S_LIST}'!${col}$2:${col}${len(opts) + 1}"
+    for i, (key, kind, _default, _desc) in enumerate(COMPANY_ROWS, start=2):
+        if kind.startswith("pick:"):
+            dv = DataValidation(type="list", formula1=f"={cols[kind[5:]]}", allow_blank=True,
+                                error="목록에 있는 값을 고르십시오", errorTitle=key, showErrorMessage=True)
+        elif kind == "yn":
+            dv = DataValidation(type="list", formula1='"Y,N"', allow_blank=True, showErrorMessage=True,
+                                error="Y 나 N 을 고르십시오", errorTitle=key)
+        else:
+            continue
+        ws.add_data_validation(dv)
+        dv.add(f"B{i}")

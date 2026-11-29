@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import calendar
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -102,6 +102,7 @@ class Inputs:
     values: dict
     path: str = ""
     staff_from: str = "회사 시트"
+    fy_from: list = field(default_factory=list)     # 회사 시트가 비어 신고건.json 에서 가져온 과세연도(시작일 · 종료일)
 
     def __getitem__(self, k):
         return self.values[k]
@@ -207,7 +208,7 @@ def parse(kind: str, v, where: str, rules: dict):
         if s == "":
             return None
         if s not in opts:
-            raise InputError(f"{where}: 「{s}」 는 고를 수 있는 값이 아닙니다({' · '.join(opts)})")
+            raise InputError(f"{where}: 「{s}」 은(는) 고를 수 있는 값이 아닙니다. 아래 중 하나를 그대로 넣으십시오({' · '.join(opts)})")
         return s
     return "" if v is None else str(v).strip()
 
@@ -241,19 +242,26 @@ def read_inputs(path: Path, rules: dict, info: dict | None = None) -> Inputs:
         if old in raw and raw.get(new, (None,))[0] in (None, ""):
             raw[new] = raw[old]
     vals: dict = {}
+    missing: list[str] = []
+    fy_from: list[str] = []
     for key, kind, default, desc in COMPANY_ROWS:
         v, r = raw.get(key, (None, "-"))
         x = parse(kind, v, f"{S_CO} 시트 {r}행 「{key}」", rules)
         if x in (None, ""):
             if key == "과세연도 시작일" and info.get("fy_start"):
                 x = _date(info["fy_start"], "신고건.json fy_start")
+                fy_from.append("시작일")
             elif key == "과세연도 종료일" and info.get("fy_end"):
                 x = _date(info["fy_end"], "신고건.json fy_end")
+                fy_from.append("종료일")
             elif default is None:
-                raise InputError(f"{S_CO} 시트 「{key}」 가 비었습니다({desc})")
+                missing.append(f"{r}행 「{key}」({desc})")
+                continue
             else:
                 x = parse(kind, default, key, rules) if default != "" else None
         vals[key] = x
+    if missing:
+        raise InputError(f"{S_CO} 시트의 필수 칸 {len(missing)}개가 비었습니다. " + " · ".join(missing))
     fs, fe = vals["과세연도 시작일"], vals["과세연도 종료일"]
     if fe <= fs:
         raise InputError(f"{S_CO} 시트: 과세연도 종료일이 시작일보다 앞섭니다")
@@ -261,16 +269,17 @@ def read_inputs(path: Path, rules: dict, info: dict | None = None) -> Inputs:
         raise InputError(f"{S_CO} 시트: 과세연도가 1년을 넘습니다({fs} ~ {fe}). 법인세 사업연도는 1년을 넘지 못합니다(법인세법 제6조 제1항 단서)")
     since = date.fromisoformat(str(rules["scope"]["from"]))
     if fs < since:
-        raise InputError(f"{S_CO} 시트 「과세연도 시작일」 {fs} 는 {since} 앞입니다. 그 앞에 개시한 과세연도는 종전 규정"
+        raise InputError(f"{S_CO} 시트 「과세연도 시작일」({fs})이 {since} 앞입니다. 그 앞에 개시한 과세연도는 종전 규정"
                          "(제7조 제1항 제2호 마목 지식기반산업, 부칙 <법률 제19199호> 제28조)이라 이 스킬 범위가 아닙니다")
     mt_max = rules["min_tax"]["rate_sme"]["value"]
     if vals["최저한세율"] is not None and vals["최저한세율"] > mt_max + 1e-9:
-        raise InputError(f"{S_CO} 시트 「최저한세율」 {vals['최저한세율'] * 100:g}% 는 중소기업 율 {mt_max * 100:g}% 보다 큽니다. "
+        raise InputError(f"{S_CO} 시트 「최저한세율」({vals['최저한세율'] * 100:g}%)이 중소기업 율 {mt_max * 100:g}% 보다 큽니다. "
                          "제7조 감면을 받는 법인은 유예기간 중에도 중소기업이라 7% 입니다(제132조 제1항, 시행령 제2조 제2항)")
     n = len(rules["small"]["table"]["value"])
     if not 1 <= vals["별표 3 업종 호"] <= n:
-        raise InputError(f"{S_CO} 시트 「별표 3 업종 호」 는 1 ~ {n} 사이 번호입니다(「{vals['별표 3 업종 호']}」)")
+        raise InputError(f"{S_CO} 시트 「별표 3 업종 호」 칸에는 1 ~ {n} 사이 번호를 넣습니다(넣은 값 「{vals['별표 3 업종 호']}」)")
     inp = Inputs(vals, str(path))
+    inp.fy_from = fy_from
     cur, prev = staff_from_info(info)
     used = []
     if vals["상시근로자 수(해당)"] is None and cur is not None:
@@ -283,7 +292,7 @@ def read_inputs(path: Path, rules: dict, info: dict | None = None) -> Inputs:
         inp.staff_from = f"신고건.json 「상시근로자」({' · '.join(used)}, ctax employ 종전 범위)"
     for key in ("상시근로자 수(해당)", "상시근로자 수(직전)"):
         if vals[key] is not None and vals[key] < 0:
-            raise InputError(f"{S_CO} 시트 「{key}」 가 음수입니다(「{vals[key]:g}」, {inp.staff_from})")
+            raise InputError(f"{S_CO} 시트 「{key}」 칸이 음수입니다(「{vals[key]:g}」, {inp.staff_from})")
     return inp
 
 

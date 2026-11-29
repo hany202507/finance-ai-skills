@@ -142,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("엑셀 재계산을 하지 않았습니다. 워크북을 엑셀로 열면 수식이 계산됩니다(엔진 대조 · 검산은 「목록」 시트)")
     if legal.get("written"):
-        print(f"법정서식 PDF {legal['pages']}쪽(법제처 별지 제2호서식 위에 값 {legal['cells']}칸): {case.rel(pdf_out)}")
+        print(f"법정서식 PDF {legal['pages']}쪽: {case.rel(pdf_out)}. 세액감면신청서 1 · 3 · 4쪽에 값 {legal['cells']}칸")
         if legal.get("forms"):
             ok = [c for c in legal["checks"] if c["ok"]]
             print(f"함께 낸 서식(값 {legal['more_cells']}칸): {' · '.join(legal['forms'])}. "
@@ -153,6 +153,9 @@ def main(argv: list[str] | None = None) -> int:
                     code = 1
     else:
         print(f"법정서식 PDF 를 만들지 않았습니다: {legal.get('why', '')}")
+    if inp.fy_from:
+        print(f"확인: 회사 시트의 과세연도 {' · '.join(inp.fy_from)}이 비어 신고건.json 값({inp['과세연도 시작일']} ~ "
+              f"{inp['과세연도 종료일']})을 썼습니다. 신고 건 폴더 이름의 연도에서 온 값이니 실제 사업연도와 다르면 회사 시트에 넣으십시오")
     for text in r["notes"] + legal.get("notes", []):
         print(f"확인: {text}")
     if not args.keep and not wrote:
