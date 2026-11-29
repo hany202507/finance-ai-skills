@@ -886,6 +886,7 @@ def aging(ctx: dict) -> dict | None:
                 if vi is None:
                     continue
                 sums: dict[str, float] = {}
+                by_party: dict[str, dict[str, float]] = {}
                 total = 0.0
                 for r in rows:
                     if reader._is_total_row(r) or reader._cell(r, c["party"]) in (None, ""):
@@ -897,14 +898,20 @@ def aging(ctx: dict) -> dict | None:
                     total += v
                     name = str(b).strip() if b not in (None, "") else "구간 빈 칸"
                     sums[name] = sums.get(name, 0.0) + v
+                    pa = by_party.setdefault(str(reader._cell(r, c["party"])).strip(), {})
+                    pa[name] = pa.get(name, 0.0) + v
                 if not sums:
                     continue
                 common.note_read(rel)
                 order = sorted(sums, key=lambda k: (k == "구간 빈 칸", _bucket_order(k), list(sums).index(k)))
-                return _aging_result(ctx, st, rel, sheet, [(k, reader._int(sums[k])) for k in order], total)
+                out = _aging_result(ctx, st, rel, sheet, [(k, reader._int(sums[k])) for k in order], total)
+                if out is not None:
+                    out["by_party"] = _party_ages(by_party)
+                return out
             sums = {i: 0.0 for i in cols}
             seen = set()
             total = 0.0
+            cells: dict[str, dict[int, float]] = {}
             for r in rows:
                 if reader._is_total_row(r) or reader._cell(r, c["party"]) in (None, ""):
                     continue
@@ -912,18 +919,38 @@ def aging(ctx: dict) -> dict | None:
                 if v is None:
                     continue
                 total += v
+                pa = cells.setdefault(str(reader._cell(r, c["party"])).strip(), {})
                 for i in cols:
                     x = reader._num(reader._cell(r, i))
                     if x is not None:
                         sums[i] += x
                         seen.add(i)
+                        if x:
+                            pa[i] = pa.get(i, 0.0) + x
             cols = [i for i in cols if i in seen]            # 숫자가 한 칸도 없는 열(날짜 · 메모)은 연령 구간이 아니다
             if not cols:
                 continue
             common.note_read(rel)
             heads = _raw_heads(d / rel, sheet, hdr)
-            return _aging_result(ctx, st, rel, sheet, [(heads.get(i, hdr[i]), reader._int(sums[i])) for i in cols], total)
+            out = _aging_result(ctx, st, rel, sheet, [(heads.get(i, hdr[i]), reader._int(sums[i])) for i in cols], total)
+            if out is not None:
+                out["by_party"] = _party_ages({k: {str(heads.get(i, hdr[i])): v for i, v in m.items() if i in cols}
+                                               for k, m in cells.items()})
+            return out
     return None
+
+
+def _party_ages(by_party: dict[str, dict[str, float]]) -> dict[str, str]:
+    """거래처 → 「30일 이내 4,000,000 · 31~60일 2,000,000」. 4000C .01 의 연령 열에 쓴다(2026-11-29 도담: 연령표가 .04 에만 들어가
+    .01 연령 열이 비었다). 구간이 하나면 구간 이름만 적는다."""
+    out = {}
+    for party, m in by_party.items():
+        m = {k: v for k, v in m.items() if v}
+        if not m:
+            continue
+        keys = sorted(m, key=lambda k: (_bucket_order(k), k))
+        out[party] = keys[0] if len(keys) == 1 else " · ".join(f"{k} {reader._int(m[k]):,}" for k in keys)
+    return out
 
 
 def _raw_heads(path: Path, sheet: str, hdr: list[str]) -> dict:

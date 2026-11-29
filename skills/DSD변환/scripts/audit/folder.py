@@ -186,6 +186,9 @@ def _received_kind(sub: dict | None, name: str) -> tuple[str, str, bool]:
     """받은자료 파일의 종류. (kind, basis, confirmed). 하위 폴더의 종류가 하나면 폴더로, 여럿이면 파일 이름의 열쇠말로 정한다."""
     if sub is None:
         return "분류 전", "폴더", False
+    if name.lower().endswith(".dsd") and sub.get("path") == "기타":
+        # 「기타」 폴더의 DART 편집기 파일은 회사가 낸 감사보고서 dsd 다(2026-11-29 도담: 「기타」 로 읽었다). 전기 폴더 dsd 는 그대로 둔다
+        return "감사보고서 dsd", "파일명", True
     kinds = [k if isinstance(k, dict) else {"name": k, "keys": [k.split()[0]]} for k in sub["kinds"]]
     if len(kinds) == 1:
         return kinds[0]["name"], "폴더", True

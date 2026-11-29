@@ -292,7 +292,10 @@ def _tb_lines(d: Path) -> list[str]:
     elif len(cands) > 1:
         line += (f". 회사제시 시산표 · 재무제표 {len(cands)}개(" + " · ".join(f"{Path(p).name} {v or '판 없음'}" for p, v in cands)
                  + ") 가운데 시산표로 읽히는 판이 가장 높은 파일입니다. 다른 판은 --tb <파일> 로 고릅니다")
-    return [line]
+    # 정산표 검산 줄. SKILL 「보고」 가 요구하는데 make · refresh 출력에 없었다(2026-11-29 도담 시험). 금액은 차변 + 부호다
+    gap = round(sum(float(r.get("amount") or 0) for r in rows))
+    check = f"정산표 검산: 자산 − 부채 − 자본(당기순이익 포함) = {gap:,}" + (" (맞음)" if gap == 0 else " (안 맞음. 시산표 차대를 확인)")
+    return [line, check]
 
 
 def _tb_note(d: Path) -> str | None:

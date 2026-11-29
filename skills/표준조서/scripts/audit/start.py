@@ -590,7 +590,7 @@ def top_parties(d: Path, fy: date, n: int = 10) -> dict:
 # ---------------------------------------------------------------- 당기 회사제시와 전기 비교
 def _credit(code: int) -> bool:
     """더존 계정 대역에서 대변 성격(부채 · 자본 · 매출 · 영업외수익)."""
-    return 251 <= code <= 430 or 901 <= code <= 950
+    return 251 <= code <= 430 or 901 <= code <= 930   # 931 부터 영업외비용(이자비용 · 외환차손). 950 까지 보아 부호가 뒤집혔다(2026-11-29)
 
 
 def current_statement(d: Path) -> dict:

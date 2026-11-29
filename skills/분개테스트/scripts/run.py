@@ -82,6 +82,7 @@ def main(argv=None) -> int:
     from audit.workpapers import jet
 
     out = Path(a.out).resolve()
+    perm_before = (out / "영구조서").exists()      # 엔진이 작업 폴더의 위 폴더에 회사 영구조서 자리를 만든다
     d = _work_dir(out)
     folder.scaffold(d, a.company, a.fy_end, fiscal_year_start=a.fy_start)
     rec = d / "00 받은자료"
@@ -121,6 +122,9 @@ def main(argv=None) -> int:
             shutil.rmtree(d, **{"onexc" if sys.version_info >= (3, 12) else "onerror": _force})
         except OSError as e:
             print(f"알림: 작업 폴더 {d.name} 를 지우지 못했습니다({type(e).__name__}). 탐색기에서 지워도 됩니다.")
+        perm = out / "영구조서"
+        if not perm_before and perm.is_dir() and not any(perm.rglob("*")):
+            perm.rmdir()                            # 이번 실행이 만든 빈 영구조서 폴더(2026-11-29 도담: 3600-JET 안에 남았다)
     return 0
 
 
