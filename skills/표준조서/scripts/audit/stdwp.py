@@ -73,6 +73,8 @@ class Problem(IntakeError):
 # 근거 칸의 파일 이름(「미국법인_해외직접투자신고서_증자_20250214.pdf」 · 「계정명세서_2025_감사전_260131.xlsx」)과
 # 붙여 쓴 날짜(20250214)는 금액이 아니다. 0.33.2 까지는 이것을 금액으로 보고 패치를 통째로 거부했다(2026-11-29 도담 시험)
 _FILE_NAME = re.compile(r"[^\s「」『』()\[\],]+\.(?:xlsx|xlsm|xls|pdf|csv|dsd|docx|doc|md|json|hwpx|hwp|txt|png|jpg)", re.I)
+# 「1원 단수 차이」 처럼 한 자리 원은 금액 사실이 아니다(2026-11-30 도담: 4000C 패치가 「1원」 으로 거부됐다)
+_SMALL_WON = re.compile(r"(?<![\d,.])[1-9]\s*원(?![\d])")
 _COMPACT_DATE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d)")
 
 
@@ -1795,7 +1797,7 @@ def fill(d: Path, code: str, patch: dict) -> dict:
             if t.lstrip().startswith("="):
                 probs.append(f"{k or ref}: 「=」 로 시작하는 글은 엑셀이 수식으로 읽어 받지 않습니다")
             for s_ in (t, _no_names(str(basis or ""))):
-                s_ = _COMPACT_DATE.sub(" ", s_)
+                s_ = _SMALL_WON.sub(" ", _COMPACT_DATE.sub(" ", s_))
                 amt = amount_in_text(s_) or _kor_amount(s_)
                 if amt:
                     probs.append(f"{k or sh + '!' + ref}: 금액으로 보이는 「{amt}」 가 있습니다. 금액은 Lead 가 보이고 글은 Lead 를 가리킵니다")

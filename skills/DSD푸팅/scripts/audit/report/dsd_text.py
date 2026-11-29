@@ -96,7 +96,19 @@ PDF_NOISE = re.compile(r"^(전자공시시스템\s*dart\.fss\.or\.kr|Page\s*\d+|
 def _pdf_segments(path: Path) -> list[Seg]:
     """작년 보고서가 PDF(회사가 준 전기 감사보고서)일 때의 글 조각(2026-10-18). PDF 는 문단이 줄마다 끊겨 있어 「다.」 로 끝나는 줄까지
     이어 붙여 한 문단으로 둔다. 쪽 머리글(전자공시시스템 · Page n)은 뺀다. 작년 보고서와 같은 문장 찾기에만 쓴다."""
-    from ..reader import pdf_text
+    try:
+        from ..reader import pdf_text
+    except ImportError:
+        # DSD푸팅 스킬 묶음에는 감사 엔진의 reader 가 없다. 같은 일(쪽마다 글자)을 여기서 한다(2026-11-30 도담: --prior PDF 가
+        # ModuleNotFoundError 로 멈췄다)
+        def pdf_text(path):
+            import fitz
+
+            doc = fitz.open(str(path))
+            try:
+                return [(i + 1, page.get_text()) for i, page in enumerate(doc)]
+            finally:
+                doc.close()
 
     out: list[Seg] = []
     buf = []
