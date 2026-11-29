@@ -161,6 +161,11 @@ def ar_parties(c: _Cache) -> dict:
              PARTY_LEGEND_PUBLIC if stdmode.STANDALONE else PARTY_LEGEND]
     if rest:
         notes.append("거래처 " + skeleton.top_note(len(pop["rows"]), len(shown), len(rest), top, "표본 · 신규 · 기말 후 취소 거래처", pop["source"]))
+    total = sum(r["amount"] for r in pop["rows"]) + sum(x["amount"] for x in pop.get("excluded") or [])
+    if pop.get("tb") is not None and abs(total - pop["tb"]) >= 1:
+        # 명세서는 앞 판 시산표 기준이고 Lead 는 새 판 시산표라 금액이 달랐는데 알리지 않았다(2026-11-29 도담: 30,000,000)
+        notes.append(f"거래처 명세 합계 {total:,.0f}원이 시산표 매출채권 {pop['tb']:,.0f}원과 {total - pop['tb']:,.0f}원 다릅니다. "
+                     f"명세 출처({pop['source']})와 시산표의 판 · 기준일이 같은지 확인합니다.")
     groups = {skeleton.others_label(rest): [r["party"] for r in rest]} if rest else {}   # std roll 이 작년 금액을 「기타」 에 더할 때 쓴다
     own = [KEY, "당기말", "연령", "비고", "t/m"] if ages else [KEY, "당기말", "비고", "t/m"]
     if ages:

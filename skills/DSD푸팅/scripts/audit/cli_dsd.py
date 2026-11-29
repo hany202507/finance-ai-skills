@@ -1,29 +1,29 @@
 """DSD 푸팅 명령줄(2026-10-12). 감사 폴더 없이 dsd 한 파일로 돈다.
 
-  python -m audit dsd read <dsd> [--out 폴더]
+  python scripts/run.py read <dsd> [--out 폴더]
       격자로 읽어 dsd_표.json 을 쓴다
-  python -m audit dsd foot <dsd> [--links 연결.json [--add]] [--text 문장.json …] [--prev 기존 판] [--prior 작년 보고서] [--wtb 정산표] [--pair 다른 보고서] [--out 폴더] [--defs 파일]
+  python scripts/run.py foot <dsd> [--links 연결.json [--add]] [--text 문장.json …] [--prev 기존 판] [--prior 작년 보고서] [--wtb 정산표] [--pair 다른 보고서] [--out 폴더] [--defs 파일]
       검증 엑셀을 만든다. 오버뷰에 합계 · 레퍼 · 전기 · 버전 네 가지가 신호등으로 보인다.
       --links 를 주면 먼저 links --apply 와 같이 연결을 넣고(풀리지 않는 칸이 있으면 엑셀을 만들지 않고 1 로 끝난다), --text 에 여럿을 주면
       text --apply 와 같이 합쳐 문장.json 에 쓴 뒤 엑셀까지 한 번에 돈다(2026-10-23 분석 6.7. 모듈 불러오기 약 3초를 한 번만 쓴다).
       --prev 를 주면 기존 판 대비 바뀐 곳을, --prior 를 주면 전기 숫자가 작년 보고서와 같은지를 본다.
       FALSE 나 풀지 못한 연결이 있으면 1 로 끝난다. 바뀐 곳, 확인, 전기 대사에서 못 찾은 줄은 종료 코드에 넣지 않는다.
       --wtb 는 8100B · WTB 양식 · 감사 법인 양식(BS · IS · WBS · WIS · AJE) · WTB정산표 스킬 양식(TB · AJE · 재무상태표 · 손익계산서)을 읽는다. 저장값 없는 수식은 엑셀 없이 계산한다. 읽지 못하는 양식이면 「이 WTB 양식을 읽지 못함: …」 한 줄로 2 로 끝난다.
-  python -m audit dsd links <dsd> [--text [--facts 기준사실.json] [--case 감사 폴더] [--split N]] [--out 폴더] [--defs 파일]
+  python scripts/run.py links <dsd> [--text [--facts 기준사실.json] [--case 감사 폴더] [--split N]] [--out 폴더] [--defs 파일]
       AI 가 읽을 자료를 낸다: dsd_읽기자료.md(맨 앞에 연결.json 쓰는 법, 재무제표와 주석 전부, 표마다 줄 · 열 번호), 연결_초안.json(빈 연결.json 과 할 일),
       dsd_연결요청.json(아직 주석과 이어지지 않은 과목, 금액 대조가 찾은 참고, 엔진의 연결 후보 proposals). 연결 후보(2026-10-22)는 위치 · 이름 · XBRL 코드로 내고
       금액은 보지 않는다. 읽기 자료의 표 아래 「후보 P0001」 줄로도 보인다. --text 면 문장 검토의 문장읽기.md 도 함께 쓴다(dsd text 와 같다)
-  python -m audit dsd links <dsd> --apply <연결.json> [--add] [--out 폴더] [--defs 파일]
+  python scripts/run.py links <dsd> --apply <연결.json> [--add] [--out 폴더] [--defs 파일]
       AI 가 적은 연결을 검사해 dsd_연결정의.json 에 넣는다. 이름이 칸으로 풀리지 않는 연결이 하나라도 있으면 아무것도 쓰지 않고 1 로 끝난다.
       연결.json 은 AI 연결의 전체 목록이다. 앞서 넣은 AI 연결은 이 목록으로 바뀐다(--add 면 두고 더한다). 넣은 뒤 dsd_연결요청.json 을 다시 쓴다
       연결.json 에 proposals(후보 번호의 O · X · 고침)가 있으면 후보 전부에 판정이 있어야 넣는다(--add 면 앞서 판정한 후보는 판정한 것으로 본다)
 
-  python -m audit dsd fetch <접수번호 | PDF> [--out 폴더] [--no-prior]
+  python scripts/run.py fetch <접수번호 | PDF> [--out 폴더] [--no-prior]
       OpenDART 공시서류원본(xml)을 받는다(2026-10-22). PDF 는 DART 에서 받은 「[회사]보고서(접수일).pdf」 꼴이면 그날 그 회사의 공시를 찾는다.
       사업 · 반기 · 분기보고서면 <접수번호>_연결.xml · _별도.xml 로 나누고, 작년 비교 보고서(직전 사업보고서, 작년 같은 기간 보고서)도 받아 나눈다.
       끝에 foot 명령(--prior · --pair 를 채운 것)을 적어 준다. 인증키는 환경변수 DART_API_KEY 에서만 읽는다. 받지 못하면 한 줄로 2 로 끝난다
 
-  python -m audit dsd text <dsd> [--facts 기준사실.json] [--case 감사 폴더] [--prior 작년 보고서] [--split N] [--apply 문장.json …] [--out 폴더]
+  python scripts/run.py text <dsd> [--facts 기준사실.json] [--case 감사 폴더] [--prior 작년 보고서] [--split N] [--apply 문장.json …] [--out 폴더]
       문장 검토(2026-10-17): 표가 아닌 글과 표 안 글자를 읽어 문장읽기.md(AI 가 읽을 글 전부와 엔진이 찾은 것)와 문장검토.json 을 쓴다.
       --split N 이면 문장읽기를 주석 제목에서 끊어 문장읽기_1.md … _N.md 로도 쓴다(2026-10-22, 에이전트 N 명이 동시에 읽는다. 글이 짧으면 덜 나눈다).
       --apply 로 AI 가 적은 문장.json 을 넣으면 발췌가 원문에 있는지 본다. 여럿을 주면(문장_1.json 문장_2.json) 하나로 합쳐 문장.json 에 쓴다.
@@ -32,16 +32,16 @@
   foot 에 --html 을 주면(2026-10-26) 엑셀 옆에 판 비교 · 숫자 검증 HTML(DSD보기_<이름>.html)과 자료 dsd_보기.json 을 쓴다. --prev 와 함께면(2026-11-04)
       판 비교 화면은 dsd diff --html 과 같은 셈(추가 · 삭제 · 변경 색과 거르기, 바뀐 곳 목록)이고 판비교_<옛>_<새>.xlsx · .json 도 쓴다. --mask 치환표.json 이면
       이름을 바꾼 판(_치환.html)도 쓴다(치환 뒤 check 에 걸리는 글이 남으면 2). 결과 폴더의 확인_*.json(HTML 에서 내려받은 O · X)은 엑셀 확인 칸과 함께 읽는다
-  python -m audit dsd view <결과 폴더 | dsd_보기.json> [--mask 치환표.json] [--out 폴더]
+  python scripts/run.py view <결과 폴더 | dsd_보기.json> [--mask 치환표.json] [--out 폴더]
       dsd_보기.json 으로 HTML 을 다시 만든다(템플릿만 고쳤을 때, 이름 치환판이 필요할 때)
-  python -m audit dsd sheet <dsd | xml> [--roll] [--out 폴더]
+  python scripts/run.py sheet <dsd | xml> [--roll] [--out 폴더]
       DSD → 엑셀(2026-10-26): 원고 엑셀(원고_<이름>.xlsx)을 쓴다. 요소 하나가 원고 줄 하나, 글과 숫자는 원문 그대로, 병합 칸은 회색.
       표 오른쪽 「검증」 열에 표 안 합계 수식. --roll 이면 작년 판으로 당기 초안을 만든다(당기 열 → 전기 열, 기수 · 해 +1. 못 한 표는 원고 안내에)
-  python -m audit dsd build <원고.xlsx> [--out 파일]
+  python scripts/run.py build <원고.xlsx> [--out 파일]
       엑셀 → DSD: 바탕이 dsd 면 고친 요소의 글자만 바꾸고(고치지 않으면 contents.xml 이 바탕과 바이트까지 같다), 바탕이 공시 xml 이면
       엔진 틀에 넣는다. 원고 검사(엑셀 손상 · 옮기지 못한 것 · 롤포워드에서 남은 곳)를 원고검사.json 과 화면에 낸다
   foot · links · text · diff 에 dsd 대신 원고 엑셀을 주면 먼저 dsd 로 만들어 돈다. foot 은 「원고 검사」 시트를 더하고 --prev 가 없으면 바탕 판과 견준다
-  python -m audit dsd diff <옛 판> <새 판> [--html [--mask 치환표.json]] [--out 폴더]
+  python scripts/run.py diff <옛 판> <새 판> [--html [--mask 치환표.json]] [--out 폴더]
       판 비교(2026-10-26): 두 판의 추가 · 삭제 · 변경 · 옮김 · 나뉨 · 합침을 판비교_<옛>_<새>.xlsx(요약 · 바뀐 곳 · 바뀐 부분 시트)와
       같은 이름의 .json 으로 낸다. 표지 · 감사보고서 · 재무제표 · 주석 · 외부감사 실시내용을 견준다. 푸팅은 돌리지 않는다.
       --html 이면(2026-11-03) 같은 결과를 판비교_<옛>_<새>.html 로도 쓴다. 기존 판 · 새 판을 나란히 두고 추가(연두) · 삭제(분홍) · 변경(하늘색,
@@ -49,13 +49,13 @@
       --mask 면 이름을 바꾼 판(_치환.html)도 쓴다(치환 뒤 check 에 걸리는 글이 남으면 HTML 을 만들지 않고 2).
       바뀐 곳이 있어도 0 으로 끝난다(읽지 못하면 한 줄로 2)
 
-  python -m audit dsd quick <dsd> [--wtb …] [--prior …] [--prev …] [--pair …] [--facts …] [--case …] --out <폴더> [--serve [--port 8791]]
+  python scripts/run.py quick <dsd> [--wtb …] [--prior …] [--prev …] [--pair …] [--facts …] [--case …] --out <폴더> [--serve [--port 8791]]
       빠른 검토(2026-11-04): links --text 와 foot --html 을 한 번에 돈다. AI 연결 정의가 아직 없으면 연결_초안.json 을 넣어 엔진 후보를
       판정 없이 건다. AI 없이 첫 HTML 까지 간다(한 회사 vF 14초). --serve 면 끝나고 검토 화면 서버를 띄운다
-  python -m audit dsd serve <결과 폴더> [--port 8791] [--no-open]
+  python scripts/run.py serve <결과 폴더> [--port 8791] [--no-open]
       검토 화면 서버(2026-11-04): DSD보기 HTML 을 127.0.0.1 에서 열고, 화면의 「수정」 을 받아 원본은 두고 <이름>_수정판.dsd 에 쓴 뒤
       foot 을 다시 돌린다(옵션은 foot --html 이 남긴 dsd_실행.json). 수정 기록은 수정기록.json, 되돌리기는 마지막 묶음을 뺀다
-  python -m audit dsd fix <dsd> <수정_이름.json> [--out 파일]
+  python scripts/run.py fix <dsd> <수정_이름.json> [--out 파일]
       서버 없이 연 화면에서 내려받은 수정 목록을 dsd 에 쓴다. 숫자 칸은 값 · 줄 이름으로, 문장은 고칠 글로 원문 요소를 찾고,
       쓴 뒤 다시 판독해 다른 숫자 칸이 바뀌었으면 쓰지 않는다. 못 고친 것이 있으면 1
 
@@ -304,7 +304,7 @@ def foot(src: Path, out: Path, prev: Path | None = None, prior: Path | None = No
         from .report import dsd_versions, dsd_versions_book, dsd_versions_view
 
         vstem = dsd_versions.file_stem(prev, src)
-        vbook = dsd_versions_book.write(out / f"{vstem}.xlsx", vres, f"python -m audit dsd foot {src.name} --prev {Path(prev).name} --html")
+        vbook = dsd_versions_book.write(out / f"{vstem}.xlsx", vres, f"python scripts/run.py foot {src.name} --prev {Path(prev).name} --html")
         dsd_versions.write_json(out / f"{vstem}.json", vres)
         vdata = dsd_versions_view.build(vres)
         versions = {"book": vbook, "line": dsd_versions.line(vres), "data": {k: vdata[k] for k in ("parts", "changes", "summary", "leftovers")}}
@@ -807,7 +807,7 @@ def _sheet(a) -> int:
         return 2
     if a.roll:
         dsd_draft.roll(d)
-    cmd = f"python -m audit dsd sheet {src.name}" + (" --roll" if a.roll else "")
+    cmd = f"python scripts/run.py sheet {src.name}" + (" --roll" if a.roll else "")
     book = dsd_draft_book.write(out / f"원고_{src.stem}.xlsx", d, cmd)
     n_line = sum(len(s.lines) for s in d.sheets)
     n_tab = sum(1 for s in d.sheets for ln in s.lines if ln.kind in ("표", "글 표"))
@@ -864,7 +864,7 @@ def _diff(a) -> int:
         print(f"판을 읽지 못함: {type(e).__name__} {e}")
         return 2
     stem = dsd_versions.file_stem(old, new)
-    cmd = f"python -m audit dsd diff {old.name} {new.name}"
+    cmd = f"python scripts/run.py diff {old.name} {new.name}"
     book = dsd_versions_book.write(out / f"{stem}.xlsx", res, cmd)
     dsd_versions.write_json(out / f"{stem}.json", res)
     print(dsd_versions.line(res))
@@ -958,7 +958,7 @@ def _draft(a) -> int:
         print(f"결산연도를 알지 못함: {src.name}. dsd 의 PERIODTO 나 파일 이름 <회사>_<연도>_<보고서> 에서 읽는다")
         return 2
     print(f"{src.name}: {company or '회사 이름 없음'} · 결산 {info.get('period_end') or year} · {form_name} · 시트 {len(d.sheets)}개")
-    _roll_draft(src, out, company, year, form_name, f"python -m audit dsd draft {src.name}")
+    _roll_draft(src, out, company, year, form_name, f"python scripts/run.py draft {src.name}")
     return 0
 
 
@@ -1007,7 +1007,7 @@ def _convert(a) -> int:
     print("  편집기에서: 재무제표마다 [재무제표 > 재무제표 검사] 를 돌린 뒤 파일형식 검사를 한다(공시 원문에는 그 검사 기록이 없다)")
     code = 0 if same else 1
     if a.roll:
-        _roll_draft(path, out, r.company, year, C.FORMS[r.form], f"python -m audit dsd convert {xp.name} --roll")
+        _roll_draft(path, out, r.company, year, C.FORMS[r.form], f"python scripts/run.py convert {xp.name} --roll")
     return code
 
 
@@ -1043,7 +1043,7 @@ def _fetch(a) -> int:
         me = m["split"].get(kind, m["main"]) if kind else m["main"]
         prior = [str(p["split"].get(kind, p["main"]) if kind else p["main"]) for p in ps if not kind or kind in p["split"]]
         other = [m["split"][k] for k in m["split"] if k != kind]
-        cmd = f'python -m audit dsd foot "{me}"' + ("" if not prior else " --prior " + " ".join(f'"{p}"' for p in prior)) \
+        cmd = f'python scripts/run.py foot "{me}"' + ("" if not prior else " --prior " + " ".join(f'"{p}"' for p in prior)) \
               + (f' --pair "{other[0]}"' if other else "") + f' --out "{base / ("푸팅결과_" + kind if kind else "푸팅결과")}"'
         print("  " + cmd)
     return 0

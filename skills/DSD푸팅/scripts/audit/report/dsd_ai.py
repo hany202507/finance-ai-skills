@@ -113,7 +113,7 @@ FORMAT = [      # 읽기 자료 맨 앞 한 화면(2026-10-23 분석 6.4). 연�
     "- 항이 하나뿐인 합계도 적는다. 변동표의 기초는 전기 변동표의 기말과 재무상태표 전기 둘 다에 건다. 재무제표 본표의 중간 합계(유동자산 · 영업이익)도 본다.",
     "- 자세한 꼴과 예외: 스킬의 references/연결-형식.md. 주석 유형별로 거는 연결: references/연결-유형.md(필요한 주석의 절만 찾아 읽는다).",
     "",
-    "넣고 엑셀까지 한 번에: python -m audit dsd foot <dsd> --links 연결.json [--text 문장.json] [--wtb …] [--prior …] [--pair …] --out <폴더>. "
+    "넣고 엑셀까지 한 번에: python scripts/run.py foot <dsd> --links 연결.json [--text 문장.json] [--wtb …] [--prior …] [--pair …] --out <폴더>. "
     "이름 · 번호가 칸으로 풀리지 않으면 아무것도 넣지 않고 고칠 곳만 알린다.",
 ]
 
@@ -304,7 +304,7 @@ def _reading_blocks(doc: Doc, defs: dict | None = None, checks: list[Check] | No
            "표 아래 「엔진 합계」 는 엔진이 금액이 맞는 것을 근거로 찾은 합계 구조다. 틀렸거나 빠진 것은 sums · no_sums 로 적는다. "
            "「합계 구조를 찾지 못한 곳」 의 「항 하나」 는 위에 숫자가 한 줄뿐인 합계다(엔진은 금액이 맞아도 걸지 않는다). "
            "「맨 위 합계(아래 2~5줄)」 는 아래 줄들이 이 줄 이름으로 시작하는 표의 맨 위 줄, 「자본변동표 기말 줄」 · 「총계 열」 은 이름에 합계가 없는 합계다.",
-           "맞춰 볼 금액이 없는 표(지분율 목록, 글만 있는 표)는 한 줄로 줄였다. 칸이 필요하면 python -m audit dsd read 의 dsd_표.json 을 본다."]
+           "맞춰 볼 금액이 없는 표(지분율 목록, 글만 있는 표)는 한 줄로 줄였다. 칸이 필요하면 python scripts/run.py read 의 dsd_표.json 을 본다."]
     if proposals:
         out.append("표 아래 「후보 P0001」 줄은 엔진이 위치 · 이름 · XBRL 코드로 낸 연결 후보다(금액은 보지 않았다). 판정을 적지 않은 후보는 그대로 연결로 들어간다. "
                    "틀린 후보만 연결.json 의 proposals 에 번호로 X(이유) · 고침을 적는다.")
@@ -1596,7 +1596,7 @@ def consistency(doc: Doc) -> list[dict]:
         whole = len(unread) == 4
         out.append({"what": "읽지 못한 재무제표", "n": len(unread),
                     "why": " · ".join(unread) + ". 원문에 없거나 엔진이 표로 읽지 못했다. 원문과 견주고, 원문에 없으면 공시 누락이다"
-                           + (". 사업 · 반기 · 분기보고서 본문이면 tools/dart_periodic_split.py 로 연결과 별도를 먼저 나눈다(접수번호나 DART PDF 만 있으면 python -m audit dsd fetch 가 받으며 나눈다)" if whole else "")})
+                           + (". 사업 · 반기 · 분기보고서 본문이면 tools/dart_periodic_split.py 로 연결과 별도를 먼저 나눈다(접수번호나 DART PDF 만 있으면 python scripts/run.py fetch 가 받으며 나눈다)" if whole else "")})
     if have:
         gap = [n for n in range(have[0], have[-1] + 1) if n not in have]
         if gap:

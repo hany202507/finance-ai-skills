@@ -187,7 +187,7 @@ _STOP = {"합계", "소계", "총계", "당기", "전기", "당기말", "전기�
 FORMAT = [
     "## 판정 쓰는 법",
     "",
-    "판정은 연결.json 의 findings(전기 대사 차이는 prior)에 더하고 python -m audit dsd foot <dsd> --links 연결.json … 으로 다시 돌린다.",
+    "판정은 연결.json 의 findings(전기 대사 차이는 prior)에 더하고 python scripts/run.py foot <dsd> --links 연결.json … 으로 다시 돌린다.",
     '- findings: {"id": "<아래 ## 줄의 검증 id>", "verdict": "숫자 오류", "why": "원인 칸, 두 금액, 어느 숫자가 틀렸고 맞는 숫자는 무엇인지, 근거 문단", '
     '"cause": "원인 한 줄(같은 원인의 검증끼리 같은 글)"}.',
     "- verdict: 숫자 오류(적힌 금액이 틀렸고 고칠 숫자가 있음) · 표시 오류(금액은 맞고 줄 · 열 이름, 기간 이름, 분류가 틀림) · 설명 부족(금액은 맞고 문장이 금액을 다 설명하지 못함) · "

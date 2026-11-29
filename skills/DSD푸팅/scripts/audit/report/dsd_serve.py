@@ -1,4 +1,4 @@
-"""DSD 검토 화면 서버(2026-11-04). `python -m audit dsd serve <결과 폴더>`.
+"""DSD 검토 화면 서버(2026-11-04). `python scripts/run.py serve <결과 폴더>`.
 
 foot --html 이 만든 DSD보기 HTML 을 이 PC 안(127.0.0.1)에서만 열고, 화면의 「수정」 을 받아 dsd 수정판을 쓰고 다시 검증한다.
 
@@ -68,7 +68,7 @@ class Session:
         self.folder = Path(folder).resolve()          # foot 은 다른 작업 폴더(PKG_ROOT)에서 돌아 상대 경로를 쓰면 길을 잃는다
         p = self.folder / RUN_FILE
         if not p.exists():
-            raise FileNotFoundError(f"{p} 가 없습니다. 먼저 python -m audit dsd foot <dsd> … --html --out {self.folder} 로 돌린다")
+            raise FileNotFoundError(f"{p} 가 없습니다. 먼저 python scripts/run.py foot <dsd> … --html --out {self.folder} 로 돌린다")
         self.run = json.loads(p.read_text(encoding="utf-8"))
         self.original = Path(self.run["dsd"])
         self.lock = threading.Lock()

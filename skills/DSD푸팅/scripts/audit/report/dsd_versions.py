@@ -1,4 +1,4 @@
-"""DSD 판 비교(2026-10-26, DSD 네 기능 설계 3.4 의 D). `python -m audit dsd diff <옛 판> <새 판>`.
+"""DSD 판 비교(2026-10-26, DSD 네 기능 설계 3.4 의 D). `python scripts/run.py diff <옛 판> <새 판>`.
 
 회사가 v2 를 v3 로 고쳐 올 때 무엇이 더해지고 빠지고 바뀌었는지를 엑셀 하나로 낸다. 푸팅(`dsd foot --prev`)을 돌리지 않고 판만 견준다.
 

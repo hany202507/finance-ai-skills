@@ -1,6 +1,6 @@
 """OpenDART 원문 받기와 정기보고서 나누기(2026-10-22 DSD푸팅 실행 시간 P7).
 
-    python -m audit dsd fetch <접수번호 | PDF> [--out 폴더] [--no-prior]
+    python scripts/run.py fetch <접수번호 | PDF> [--out 폴더] [--no-prior]
 
 접수번호(14자리)나 DART 에서 받은 PDF(「[한 상장사]반기검토보고서(2026.08.14).pdf」)를 받아 공시서류원본(xml)을 내려받는다.
 사업 · 반기 · 분기보고서면 본문에서 연결과 별도의 재무제표 · 주석을 떼어 <접수번호>_연결.xml · <접수번호>_별도.xml 을 쓴다.

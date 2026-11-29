@@ -1,4 +1,4 @@
-"""DSD 판 비교 HTML(2026-11-03). `python -m audit dsd diff <옛 판> <새 판> --html`.
+"""DSD 판 비교 HTML(2026-11-03). `python scripts/run.py diff <옛 판> <새 판> --html`.
 
 dsd diff 의 판 비교 결과(dsd_versions.Result)를 푸팅 HTML 보기(dsd_view.html)와 같은 화면에 그린다. 푸팅은 돌리지 않는다.
 엑셀(판비교_<옛>_<새>.xlsx)과 같은 셈이다. 바뀐 곳 목록은 엑셀 「바뀐 곳」 시트와 한 줄씩 같고, 위 띠의 수는 dsd_versions.totals 다.

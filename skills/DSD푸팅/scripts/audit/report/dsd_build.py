@@ -1,4 +1,4 @@
-"""원고 엑셀 → dsd(2026-10-26, DSD 네 기능 설계 3.2 의 A). `python -m audit dsd build <원고.xlsx> [--out 파일]`.
+"""원고 엑셀 → dsd(2026-10-26, DSD 네 기능 설계 3.2 의 A). `python scripts/run.py build <원고.xlsx> [--out 파일]`.
 
 바탕 고치기(바탕이 dsd): 원고 엑셀의 _원본 시트에 든 바탕 contents.xml 에서 고친 요소의 글자 구간만 바꾼다(dsd_source).
   손대지 않은 요소는 그대로         원고를 고치지 않고 만들면 contents.xml 이 바이트까지 바탕과 같다
