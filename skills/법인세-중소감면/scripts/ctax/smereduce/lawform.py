@@ -88,9 +88,11 @@ def more_values(inp, r: dict, company: str) -> tuple[dict, list, list]:
     f4 = {**head, "18": base, "18_3": mt_base, "25": base, "25_3": mt_base, "19_3": f"{float(v['최저한세율']) * 100:g}%",
           "20": tax, "20_3": min_tax, "21": red_in, "21_4": red_cut, "22": cred_in, "22_4": cred_cut, "23": after,
           "23_3": min_tax}
-    if after < min_tax:                                                # ⑤ 는 조정이 있을 때만(4호 정의 수식과 같다)
-        f4.update({"18_5": base, "25_5": base, "20_5": tax, "21_5": red_in - red_cut, "22_5": cred_in - cred_cut,
-                   "23_5": tax - (red_in - red_cut) - (cred_in - cred_cut)})
+    # ⑤ 조정 후 세액 = ② - ④. 조정이 없어도 채운다(세무 프로그램 없이 이 PDF 를 그대로 내는 사람이 빈칸을 보지 않게).
+    # 오류점검은 (125) ② ≥ ③ 이면 ④ · ⑤ 를 검사하지 않고, ctax 본 엔진(forms/defs/4.json)은 그때 ⑤ 를 0 으로 둔다
+    f4.update({"18_5": base, "25_5": base, "20_5": tax, "21_5": red_in - red_cut, "22_5": cred_in - cred_cut,
+               "23_5": tax - (red_in - red_cut) - (cred_in - cred_cut)})
+    if after < min_tax:
         ties.append(("최저한세조정계산서 (125) ⑤ 차감세액 ≥ ③ 최저한세", f4["23_5"], min_tax))
     out["4"] = f4
     if first:
