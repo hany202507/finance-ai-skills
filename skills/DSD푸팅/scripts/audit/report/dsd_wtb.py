@@ -607,6 +607,21 @@ def _same_amount(wtb: Doc, v: float, b: int, name: str) -> str:
     return " · ".join(f"「{x}」" for x in hits[:3])
 
 
+# 재무상태표에서 두 곳의 부호 표기가 다를 수 있는 과목(차감 과목 · 잉여금). 이 밖의 과목은 부호가 다르면 실제 잔액이 반대다
+CONTRA = re.compile(r"누계액|충당금|할인차금|할인발행차금|현재가치|자기주식|결손금|잉여금|손실|정부보조금|국고보조금|차감")
+
+
+def _sign(statement: str, label: str, v: float, w: float) -> int:
+    """dsd 금액 v 와 정산표 금액 w 를 견줄 부호. 손익계산서는 비용 · 손실 표기가 양식마다 달라 부호가 반대이고 절댓값이 더 가까우면 뒤집는다.
+    재무상태표는 절댓값이 같거나 차감 과목 · 잉여금일 때만 뒤집는다. 0.4.3 까지는 재무상태표도 부호가 반대면 늘 뒤집어, 정산표에 차변 잔액으로 남은
+    예수금(-184,791,060)을 dsd 200,934,130 과 16,143,070 차이로 냈다. 실제 차이는 385,725,190 이다(2026-11-29 도담 시험)."""
+    if not (v and w) or (v > 0) == (w > 0):
+        return 1
+    if statement != "재무상태표" or abs(abs(v) - abs(w)) < 0.5 or CONTRA.search(norm(label)):
+        return -1 if abs(v + w) < abs(v - w) else 1
+    return 1
+
+
 def checks(doc: Doc, wtb: Doc, totals: set | None = None) -> tuple[list[Check], list[dict]]:
     """dsd 본표 과목 = 정산표 금액. (검증, 정산표에서 찾지 못한 과목과 금액).
     `totals` 는 세로 합계 검증이 걸린 줄 (표 id, 줄). 정산표에 없는 소계 줄(유동자산 · 비유동부채)은 아래 과목의 합으로 이미 검증되니 찾지 못함으로 알리지 않는다
@@ -635,7 +650,7 @@ def checks(doc: Doc, wtb: Doc, totals: set | None = None) -> tuple[list[Check], 
                         if (i, a) in done or not _isnum(t.nums[i][a]) or not _isnum(q.nums[k][b]):
                             continue
                         v, w = t.nums[i][a] * t.unit, q.nums[k][b]
-                        sign = -1 if v and w and abs(v + w) < abs(v - w) else 1      # 차감 과목은 두 곳의 부호 표기가 다를 수 있다
+                        sign = _sign(name, labels[i], v, w)
                         other = _same_amount(wtb, v, b, q.rows[k][0]) if abs(abs(v) - abs(w)) >= 0.5 else ""
                         c = Check(f"조서|{t.id}|{labels[i]}#{_ref(labels, i)[1]}|{word}", "조서-재무제표", "레퍼", t.id, i, a, [(WTB_ID + q.id, k, b, sign)], None,
                                   f"{q.id} {q.rows[k][0]} · {word}" + (" (부호 반대)" if sign < 0 else ""), "조서",

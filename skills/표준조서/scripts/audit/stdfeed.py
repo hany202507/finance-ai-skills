@@ -26,14 +26,25 @@ PARTY_LEGEND_PUBLIC = ("t/m: S = 기말 후 입금이 잔액 이상(조회 회�
 RISKS = ("기본", "낮음", "보통", "높음")      # definitions/sampling.yaml risk_levels
 
 
+STD_FILE = "표준조서입력.json"   # _색인 아래. 감사건.json 은 다른 스킬이 형식 검사를 하므로 칸을 더하지 않는다(2026-11-29)
+
+
 def std_inputs(d: Path) -> dict:
-    """공개판이 _색인/감사건.json 「std」 칸에 적어 둔 감사인 입력 {performance, risk}. 감사 건에는 이 칸이 없어 빈 dict."""
-    p = Path(d) / "_색인" / "감사건.json"
-    try:
-        v = json.loads(p.read_text(encoding="utf-8")).get("std") if p.is_file() else None
-    except (OSError, ValueError):
-        v = None
-    return v if isinstance(v, dict) else {}
+    """공개판 감사인 입력 {performance, risk, as_of}. _색인/표준조서입력.json 을 읽고, 0.4.3 까지 감사건.json 「std」 칸에
+    적던 값이 있으면 그 위에 새 파일 값을 얹는다. 둘 다 없으면 빈 dict."""
+    out: dict = {}
+    for name, key in (("감사건.json", "std"), (STD_FILE, None)):
+        p = Path(d) / "_색인" / name
+        try:
+            v = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+        except (OSError, ValueError):
+            v = None
+        if isinstance(v, dict) and key:
+            v = v.get(key)
+        if isinstance(v, dict):
+            out.update(v)
+    return out
+
 
 # 표 위 줄(표본 설계)과 표 아래 줄. 받은자료가 없어도 자리를 잡아 두어 다시 씌울 때 칸이 밀리지 않게 한다
 LAYOUT = {

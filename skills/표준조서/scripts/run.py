@@ -49,6 +49,7 @@ for _s in (sys.stdout, sys.stderr):
         pass
 
 from audit import stdmode  # noqa: E402
+from audit.stdfeed import STD_FILE, std_inputs  # noqa: E402
 
 stdmode.STANDALONE = True
 
@@ -180,15 +181,13 @@ def _case(d: Path) -> dict:
 
 def _basis(d: Path) -> str:
     """감사 폴더의 기준일(중간감사면 기준일, 아니면 결산일)."""
-    case = _case(d)
-    return str((case.get("std") or {}).get("as_of") or case.get("fiscal_year_end") or "")
+    return str(std_inputs(d).get("as_of") or _case(d).get("fiscal_year_end") or "")
 
 
 def _set_std(d: Path, pm: float | None, risk: str | None, as_of: str | None) -> dict:
-    """감사인 입력을 _색인/감사건.json 「std」 칸에 적는다. 주지 않은 값은 앞에 적은 값을 그대로 둔다."""
-    p = d / "_색인" / "감사건.json"
-    case = _case(d)
-    std = dict(case.get("std") or {})
+    """감사인 입력을 _색인/표준조서입력.json 에 적는다. 주지 않은 값은 앞에 적은 값을 그대로 둔다.
+    0.4.3 까지는 감사건.json 에 「std」 칸을 더해 PBC요청자료 · 분개테스트의 형식 검사가 멈췄다. 그 칸이 있으면 옮기고 지운다."""
+    std = std_inputs(d)
     if pm is not None:
         if pm <= 0:
             raise Stop("수행중요성(--pm)은 0 보다 큰 금액이어야 합니다")
@@ -197,8 +196,12 @@ def _set_std(d: Path, pm: float | None, risk: str | None, as_of: str | None) -> 
         std["risk"] = risk
     if as_of is not None:
         std["as_of"] = as_of
-    case["std"] = std
-    p.write_text(json.dumps(case, ensure_ascii=False, indent=1), encoding="utf-8")
+    (d / "_색인" / STD_FILE).write_text(json.dumps(std, ensure_ascii=False, indent=1), encoding="utf-8")
+    p = d / "_색인" / "감사건.json"
+    case = _case(d)
+    if "std" in case:
+        case.pop("std")
+        p.write_text(json.dumps(case, ensure_ascii=False, indent=1), encoding="utf-8")
     return std
 
 
@@ -213,7 +216,7 @@ def _wtb(d: Path) -> Path:
     from audit import stdtb
 
     try:
-        return stdtb.build(d, _case(d).get("std", {}).get("as_of"), WTB_CO if _company(d) else None)
+        return stdtb.build(d, std_inputs(d).get("as_of"), WTB_CO if _company(d) else None)
     except (LookupError, FileExistsError) as e:
         raise Stop(str(e))
 
@@ -315,7 +318,7 @@ def _tb_note(d: Path) -> str | None:
     elif re.fullmatch(r"\d{4}-\d{2}", end):
         same = end == basis[:7]
     elif re.fullmatch(r"\d{4}", end):
-        same = None if (_case(d).get("std") or {}).get("as_of") else end == basis[:4]
+        same = None if std_inputs(d).get("as_of") else end == basis[:4]
     else:
         same = None
     if same:

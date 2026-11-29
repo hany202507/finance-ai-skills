@@ -200,7 +200,13 @@ def main(argv=None):
         print(f"  안내: {x}")
     print("  시간: " + " · ".join(f"{n} {b - a_:.0f}초" for (_, a_), (n, b) in zip(시각, 시각[1:]))
           + f" · 합계 {시각[-1][1] - 시각[0][1]:.0f}초")
-    return 0 if (r.통과 and not 틀림) else 1
+    if not (r.통과 and not 틀림):
+        return 1
+    if not r.독립통과 and not r.잔액열어둠:
+        # 독립 검산 FAIL 은 결과 파일을 다 낸 뒤 2 로 알린다. 0.4.3 까지는 0 이라 감사매니저가 PASS 로 읽었다(2026-11-29)
+        print("  독립 검산 FAIL: 종료코드 2. 확인사항의 「독립검산」 줄을 회계사에게 넘긴다")
+        return 2
+    return 0
 
 
 if __name__ == "__main__":

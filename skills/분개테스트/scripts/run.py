@@ -5,7 +5,7 @@
                   [--after <결산일 후 분개장.xlsx>] [--tb <회사제시 시산표 · 재무제표.xlsx>] [--pm 수행중요성] [--company 회사]
                   --out <결과 폴더>
 
-결과 폴더에 「3600-JET_분개테스트.xlsx」 와 작업용 감사 폴더(_감사폴더)가 남는다. 엔진이 분개장을 읽고 시험 스무 가지와 분포 분석을 낸다.
+결과 폴더에 「3600-JET_분개테스트.xlsx」 가 남는다. 작업용 감사 폴더(_감사폴더, 받은자료 사본이 든다)는 끝나면 지운다(--keep-work 면 남긴다). 엔진이 분개장을 읽고 시험 스무 가지와 분포 분석을 낸다.
 걸린 전표가 정상 거래인지는 회계사가 결과 목록의 검토 결과 칸에 적는다. 엔진은 부정 여부를 정하지 않는다.
 """
 from __future__ import annotations
@@ -75,6 +75,7 @@ def main(argv=None) -> int:
     ap.add_argument("--pm", type=float, default=None, help="수행중요성(결산일 근처 큰 금액 시험의 기준). 비우면 그 시험은 기준 칸을 비워 둔다")
     ap.add_argument("--company", default="회사")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--keep-work", action="store_true", help="작업용 감사 폴더(_감사폴더)를 지우지 않고 남긴다(엔진 판독을 볼 때)")
     a = ap.parse_args(argv)
 
     from audit import folder, index
@@ -113,6 +114,13 @@ def main(argv=None) -> int:
     multi = jet.multi_hits(run)
     print(f"  여러 시험에 걸린 전표: {len(multi)}건" + "".join(f" · {e['voucher'].no}({len(e['titles'])}개)" for e in multi[:5]))
     print(f"조서: {dst}")
+    if not a.keep_work:
+        # 작업 폴더에는 분개장 · 시산표 사본이 든 「00 받은자료」 가 있다. 감사 폴더 안에 두면 받은자료가 두 벌이 되어
+        # 수령확인 · 색인이 사본을 또 읽는다(2026-11-29 도담 시험). 조서를 옮긴 뒤 지운다
+        try:
+            shutil.rmtree(d, **{"onexc" if sys.version_info >= (3, 12) else "onerror": _force})
+        except OSError as e:
+            print(f"알림: 작업 폴더 {d.name} 를 지우지 못했습니다({type(e).__name__}). 탐색기에서 지워도 됩니다.")
     return 0
 
 

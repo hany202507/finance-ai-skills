@@ -424,7 +424,7 @@ def 시산표(경로, 시트=None):
     차잔 = next((j for j in 잔 if j < nc), None)
     대잔 = next((j for j in 잔 if j > nc), None)
     out = []
-    대 = 소 = None
+    대 = 소 = 앞계정 = None
     for i in range(머 + 1, len(df)):
         n = _이름(df.iat[i, nc])
         if not n:
@@ -436,8 +436,15 @@ def 시산표(경로, 시트=None):
         if m:
             소 = m.group(1); continue
         c, nm = _계정분리(None, n)
+        모 = None
         if not isinstance(c, int):
-            continue
+            # 코드 없이 계정 이름만 있는 시산표(2026-11-29 도담 시험). 코드는 준비()가 분개장 · 계정과목표 이름으로 붙인다.
+            # 0.4.3 까지는 이런 줄을 모두 건너뛰어 0계정으로 읽고도 기초현금 0 으로 끝까지 돌았다
+            c, nm = None, n
+            if any(r in n for r in _반대):
+                모 = 앞계정
+            else:
+                앞계정 = n
         d = _원(df.iat[i, 차잔]) if 차잔 is not None else 0
         cr = _원(df.iat[i, 대잔]) if 대잔 is not None else 0
         if 대 == "손익":
@@ -445,7 +452,7 @@ def 시산표(경로, 시트=None):
         else:
             구분 = 대
         잔액 = d - cr if 구분 in ("자산", "비용") else cr - d
-        out.append({"코드": c, "계정": nm, "구분": 구분, "분류": 소, "잔액": 잔액})
+        out.append({"코드": c, "계정": nm, "구분": 구분, "분류": 소, "잔액": 잔액, **({"모계정": 모} if 모 else {})})
     return out
 
 
@@ -816,6 +823,12 @@ def 준비(분개장경로, 재무상태표경로=None, 계정마스터경로=No
     if 시산표경로:
         # 기말 시산표 - 당기 분개장 증감 = 기초. 계정 단위로 정확한 기초가 나온다
         tb = 시산표(시산표경로)
+        if any(b["코드"] is None for b in tb):
+            tb = _코드찾기(tb, 줄, 마스터, 메모, "기말 시산표(계정 이름만)")
+            메모.append("시산표에 계정코드가 없어 분개장 · 계정과목표의 같은 이름 계정에 코드를 붙였다")
+        if not any(isinstance(b["코드"], int) for b in tb):
+            raise ValueError(f"시산표 {Path(시산표경로).name} 에서 분개장과 맞는 계정을 하나도 못 읽었다. "
+                             "계정코드 열이나 [코드]계정 꼴이 있는 시산표를 주거나 --시산표 대신 --재무상태표 를 쓴다")
         _상위통합_메모(줄, 상위, tb, 마스터, 메모, 세부통합)
         합 = {}
         for l in 줄:
