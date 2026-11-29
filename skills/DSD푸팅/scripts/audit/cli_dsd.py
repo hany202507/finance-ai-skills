@@ -224,7 +224,10 @@ def foot(src: Path, out: Path, prev: Path | None = None, prior: Path | None = No
     doc = dsd_grid.read_cached(src, cache)
     pdoc = dsd_grid.read_cached(prev, cache) if prev else None
     priors = [prior] if isinstance(prior, (str, Path)) else list(prior or [])
-    ydocs = [dsd_grid.read_cached(Path(p), cache) for p in priors]
+    # 작년 보고서가 PDF 뿐이면 표를 읽을 수 없어 전기 숫자 대사는 건너뛰고 문장 대조(dsd_text)에만 쓴다(2026-11-30 도담: BadZipFile 로 멈췄다)
+    ydocs = [dsd_grid.read_cached(Path(p), cache) for p in priors if Path(p).suffix.lower() != ".pdf"]
+    if len(ydocs) < len(priors):
+        print("작년 보고서 PDF 는 표를 읽지 못해 전기 숫자 대사를 건너뜁니다(문장 대조에만 씁니다)")
     odoc = dsd_grid.read_cached(Path(pair), cache) if pair else None
     checks, new_defs, unresolved = dsd_links.build(doc, defs, amount_links=amount_links, other=odoc)
     ydoc = None
