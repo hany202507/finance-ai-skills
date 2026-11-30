@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>예제 장부 (시연용)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --ink:#1b2a3a; --sub:#5b6b7b; --line:#d9e1e8; --bg:#f4f7f9; --accent:#0f7c7a; --warn:#b4541a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Pretendard","Malgun Gothic",system-ui,sans-serif; color:var(--ink); background:var(--bg); font-size:14px; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:12px 24px; display:flex; align-items:center; gap:12px; }
+  header h1 { font-size:17px; margin:0; }
+  .badge { font-size:12px; color:var(--warn); border:1px solid var(--warn); border-radius:4px; padding:1px 6px; }
+  header .user { margin-left:auto; color:var(--sub); }
+  main { padding:20px 24px; max-width:1200px; margin:0 auto; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--sub); }
+  select, input { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
+  button { font:inherit; padding:7px 14px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.4; cursor:default; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; }
+  th { background:#eef3f6; font-weight:600; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .meta { color:var(--sub); margin:8px 0; display:flex; gap:16px; align-items:center; }
+  .pager { margin-left:auto; display:flex; gap:6px; align-items:center; }
+  #login { max-width:420px; margin:80px auto; text-align:center; }
+  .hidden { display:none; }
+  tfoot td { font-weight:700; background:#f7fafb; }
+</style>
+</head>
+<body>
+<header>
+  <h1>예제 장부</h1><span class="badge">시연용 · 가상 데이터</span>
+  <span class="user" id="who"></span>
+  <button class="ghost hidden" id="logoutBtn">로그아웃</button>
+</header>
+
+<main>
+  <section id="login" class="card hidden">
+    <h2 style="margin-top:0">로그인</h2>
+    <p style="color:var(--sub)">시연용 페이지입니다. 비밀번호 없이 데모 사용자로 들어갑니다.</p>
+    <button id="loginBtn">데모 사용자로 로그인</button>
+  </section>
+
+  <section id="app" class="hidden">
+    <div class="card bar">
+      <label>회사 <select id="company"></select></label>
+      <label>시작일 <input type="date" id="from" value="2025-01-01"></label>
+      <label>종료일 <input type="date" id="to" value="2025-12-31"></label>
+      <button id="journalBtn">전표 조회</button>
+      <button class="ghost" id="tbBtn">합계잔액시산표</button>
+    </div>
+
+    <div class="card" id="journalCard">
+      <div class="meta">
+        <strong>일반전표</strong>
+        <span id="journalInfo">조회 조건을 고르고 [전표 조회]를 누르세요.</span>
+        <span class="pager">
+          <button class="ghost" id="prevBtn" disabled>이전</button>
+          <span id="pageInfo"></span>
+          <button class="ghost" id="nextBtn" disabled>다음</button>
+        </span>
+      </div>
+      <table>
+        <thead><tr><th>일자</th><th>전표번호</th><th>줄</th><th>계정코드</th><th>계정과목</th><th>거래처</th><th>적요</th><th class="num">차변</th><th class="num">대변</th></tr></thead>
+        <tbody id="journalBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card hidden" id="tbCard">
+      <div class="meta"><strong>합계잔액시산표</strong><span id="tbInfo"></span></div>
+      <table>
+        <thead><tr><th>계정코드</th><th>계정과목</th><th class="num">차변 합계</th><th class="num">대변 합계</th></tr></thead>
+        <tbody id="tbBody"></tbody>
+        <tfoot><tr><td colspan="2">합계</td><td class="num" id="tbDr"></td><td class="num" id="tbCr"></td></tr></tfoot>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => n ? n.toLocaleString("ko-KR") : "";
+let page = 1, totalPages = 1;
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (r.status === 401) { show(false); throw new Error("로그인이 필요합니다"); }
+  return r.json();
+}
+function show(loggedIn) {
+  $("login").classList.toggle("hidden", loggedIn);
+  $("app").classList.toggle("hidden", !loggedIn);
+  $("logoutBtn").classList.toggle("hidden", !loggedIn);
+  $("who").textContent = loggedIn ? "데모 사용자" : "";
+}
+function query() {
+  return `company_id=${$("company").value}&from=${$("from").value}&to=${$("to").value}`;
+}
+
+async function boot() {
+  const r = await fetch("/api/me");
+  if (r.status !== 200) return show(false);
+  show(true);
+  const { companies } = await api("/api/companies");
+  $("company").innerHTML = companies.map(c => `<option value="${c.company_id}">${c.name}</option>`).join("");
+}
+
+async function loadJournal(p) {
+  const d = await api(`/api/journal?${query()}&page=${p}`);
+  page = d.page; totalPages = d.total_pages;
+  $("journalBody").innerHTML = d.items.map(r => `<tr><td>${r.date}</td><td>${r.voucher_no}</td><td>${r.line_no}</td><td>${r.account_code}</td><td>${r.account_name}</td><td>${r.partner}</td><td>${r.memo}</td><td class="num">${fmt(r.debit)}</td><td class="num">${fmt(r.credit)}</td></tr>`).join("");
+  $("journalInfo").textContent = `총 ${d.total_count.toLocaleString()}줄 · 한 쪽에 ${d.page_size}줄씩`;
+  $("pageInfo").textContent = `${page} / ${totalPages}`;
+  $("prevBtn").disabled = page <= 1; $("nextBtn").disabled = page >= totalPages;
+}
+
+async function loadTB() {
+  const d = await api(`/api/trial-balance?${query()}`);
+  $("tbCard").classList.remove("hidden");
+  $("tbBody").innerHTML = d.accounts.map(a => `<tr><td>${a.account_code}</td><td>${a.account_name}</td><td class="num">${fmt(a.debit)}</td><td class="num">${fmt(a.credit)}</td></tr>`).join("");
+  $("tbDr").textContent = d.debit_total.toLocaleString();
+  $("tbCr").textContent = d.credit_total.toLocaleString();
+  $("tbInfo").textContent = `전표 ${d.voucher_count.toLocaleString()}건 · 분개 ${d.line_count.toLocaleString()}줄`;
+}
+
+$("loginBtn").onclick = async () => { await fetch("/api/login", { method: "POST" }); boot(); };
+$("logoutBtn").onclick = async () => { await fetch("/api/logout", { method: "POST" }); show(false); };
+$("journalBtn").onclick = () => loadJournal(1);
+$("prevBtn").onclick = () => loadJournal(page - 1);
+$("nextBtn").onclick = () => loadJournal(page + 1);
+$("tbBtn").onclick = loadTB;
+boot();
+</script>
+</body>
+</html>

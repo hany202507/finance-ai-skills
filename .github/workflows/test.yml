@@ -50,6 +50,7 @@ jobs:
           - 절차점검
           - 표준조서
           - DSD초안
+          - 업무자동화설계
     runs-on: ${{ matrix.os }}
     defaults:
       run:
