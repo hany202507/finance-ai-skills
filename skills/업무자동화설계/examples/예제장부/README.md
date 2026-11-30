@@ -24,6 +24,30 @@ python server.py
 
 `reconcile_xlsx.py` 는 `openpyxl` 이 필요합니다 (`pip install openpyxl`).
 
+## Aside 로 실행 · 정기점검 연습
+
+[Aside](https://aside.com) CLI 가 있으면 확정된 재현 코드를 **로그인된 탭 안에서** 명령 한 줄로 실행할 수 있습니다. 브라우저에 예제 장부 탭을 띄워 둔 채로 합니다. 스크립트는 화면에 떠 있는 예제 장부 탭에 붙고, 없으면 새로 엽니다. → [실습가이드/08](../../references/실습가이드/08_운영과정기점검.md)
+
+| 파일 | 명령 | 결과 |
+|---|---|---|
+| [`aside_재현.js`](aside_재현.js) | `aside repl --file aside_재현.js` | 11쪽 수집, 원본 시산표와 4개 항목 OK |
+| [`aside_쿠키확인.js`](aside_쿠키확인.js) | `aside repl --file aside_쿠키확인.js` | 로그인 상태인데 `document.cookie` 는 빈 값 (HttpOnly) |
+| [`aside_정기점검.js`](aside_정기점검.js) | `aside repl --file aside_정기점검.js` | 2025년 1월 101줄 · 39건 · 90,717,300 → 「정상」 |
+| [`aside_화면확인.js`](aside_화면확인.js) | `aside repl --file aside_화면확인.js` | [전표 조회]를 눌러 화면이 정상인지 보여 줌 |
+
+### 프로그램이 업데이트됐다면 (흉내)
+
+```bash
+python server.py --updated
+```
+
+화면은 그대로 정상인데 전표 응답의 금액 필드 이름이 `debit` · `credit` → `amount_dr` · `amount_cr` 로, 쪽 크기가 100 → 50 으로 바뀝니다. 이 상태에서 `aside_정기점검.js` 를 돌리면:
+
+- 분개 줄 수 101 은 **그대로** — 건수만 봤다면 정상으로 지나갑니다.
+- 차변 · 대변 합계 0, 필드 변경, 쪽 크기 변경, 시산표와 다름 → 「확인필요 — 수집 멈춤」
+
+멈춘 뒤에는 Claude 에게 바뀐 점과 수정안을 **먼저 보여 달라고** 하고, 확인한 뒤 고치게 합니다. 고친 코드로 같은 1월이 기준값과 맞으면 다시 돌립니다.
+
 ## 정답값 ((주)예제상사, 2025)
 
 | 항목 | 값 |
@@ -38,4 +62,5 @@ python server.py
 
 - 로그인 쿠키는 `HttpOnly` 라 스크립트가 읽을 수 없습니다. 재현은 **같은 탭의 세션 그대로** 합니다.
 - 로그아웃하면 API 가 401 을 돌려줍니다. 권한 밖은 열리지 않는다는 것을 확인해 보세요.
-- `replay_console.js` 는 GET 만 하고 쪽마다 0.2초 쉽니다.
+- `replay_console.js` · `aside_*.js` 는 GET 만 하고 쪽마다 0.2초 쉽니다. 쪽 수에 상한(20)이 있습니다.
+- `--updated` 판은 정기점검 연습용 흉내입니다. 실제 프로그램도 내부 요청은 예고 없이 바뀝니다.

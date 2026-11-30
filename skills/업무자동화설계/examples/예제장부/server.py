@@ -4,19 +4,24 @@
 - 화면(index.html)은 전표를 100줄씩 나눠 받아 보여 준다.
   DevTools Network 탭에서 이 요청을 관찰하는 연습을 한다.
 - 로그인은 비밀번호 없는 데모 로그인이다. 세션 쿠키가 없으면 API 가 401 을 돌려준다.
+- python server.py --updated : 프로그램이 업데이트된 상황을 흉내 낸다.
+  화면은 그대로 동작하지만 전표 응답의 금액 필드 이름(debit → amount_dr, credit → amount_cr)과
+  쪽 크기(100 → 50)가 바뀐다. 정기점검(aside_정기점검.js)이 이 변화를 잡아내는지 보는 연습용이다.
 """
 from __future__ import annotations
 
 import json
 import random
 import secrets
+import sys
 from datetime import date, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 PORT = 8765
-PAGE_SIZE = 100
+UPDATED = "--updated" in sys.argv
+PAGE_SIZE = 50 if UPDATED else 100
 STATIC = Path(__file__).parent / "static"
 
 ACCOUNTS = {
@@ -147,9 +152,13 @@ class Handler(SimpleHTTPRequestHandler):
             page = max(1, int(q.get("page", "1")))
             total_pages = max(1, -(-len(rows) // PAGE_SIZE))
             start = (page - 1) * PAGE_SIZE
+            items = rows[start:start + PAGE_SIZE]
+            if UPDATED:
+                items = [{**{k: v for k, v in r.items() if k not in ("debit", "credit")},
+                          "amount_dr": r["debit"], "amount_cr": r["credit"]} for r in items]
             return self._json(200, {
                 "page": page, "page_size": PAGE_SIZE, "total_pages": total_pages,
-                "total_count": len(rows), "items": rows[start:start + PAGE_SIZE],
+                "total_count": len(rows), "items": items,
             })
         if url.path == "/api/trial-balance":
             accts: dict[str, dict] = {}
@@ -170,5 +179,5 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"예제 장부 서버: http://localhost:{PORT}  (Ctrl+C 로 종료)")
+    print(f"예제 장부 서버: http://localhost:{PORT}  (Ctrl+C 로 종료)" + ("  [업데이트된 판]" if UPDATED else ""))
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

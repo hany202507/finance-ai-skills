@@ -112,7 +112,7 @@ async function boot() {
 async function loadJournal(p) {
   const d = await api(`/api/journal?${query()}&page=${p}`);
   page = d.page; totalPages = d.total_pages;
-  $("journalBody").innerHTML = d.items.map(r => `<tr><td>${r.date}</td><td>${r.voucher_no}</td><td>${r.line_no}</td><td>${r.account_code}</td><td>${r.account_name}</td><td>${r.partner}</td><td>${r.memo}</td><td class="num">${fmt(r.debit)}</td><td class="num">${fmt(r.credit)}</td></tr>`).join("");
+  $("journalBody").innerHTML = d.items.map(r => `<tr><td>${r.date}</td><td>${r.voucher_no}</td><td>${r.line_no}</td><td>${r.account_code}</td><td>${r.account_name}</td><td>${r.partner}</td><td>${r.memo}</td><td class="num">${fmt(r.debit ?? r.amount_dr)}</td><td class="num">${fmt(r.credit ?? r.amount_cr)}</td></tr>`).join("");
   $("journalInfo").textContent = `총 ${d.total_count.toLocaleString()}줄 · 한 쪽에 ${d.page_size}줄씩`;
   $("pageInfo").textContent = `${page} / ${totalPages}`;
   $("prevBtn").disabled = page <= 1; $("nextBtn").disabled = page >= totalPages;

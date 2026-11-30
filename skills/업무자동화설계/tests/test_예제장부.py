@@ -98,3 +98,46 @@ def test_대사_엑셀은_수식으로_입력을_참조(tmp_path):
             v = ws[f"{c}{r}"].value
             assert isinstance(v, str) and v.startswith("="), (c, r, v)
     assert "'전표(입력)'" in ws["B4"].value and "'원본시산표(입력)'" in ws["C4"].value
+
+
+def test_업데이트된_판은_금액필드와_쪽크기가_바뀐다(monkeypatch):
+    monkeypatch.setattr(server, "UPDATED", True)
+    monkeypatch.setattr(server, "PAGE_SIZE", 50)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"{base}/api/login", method="POST")) as r:
+            cookie = r.headers["Set-Cookie"].split(";")[0]
+        q = "company_id=C001&from=2025-01-01&to=2025-01-31"
+        _, first = _get(f"{base}/api/journal?{q}&page=1", cookie)
+        assert first["page_size"] == 50 and first["total_pages"] == 3
+        row = first["items"][0]
+        assert "debit" not in row and "credit" not in row and {"amount_dr", "amount_cr"} <= set(row)
+        lines = []
+        for p in range(1, first["total_pages"] + 1):
+            lines += _get(f"{base}/api/journal?{q}&page={p}", cookie)[1]["items"]
+        assert len(lines) == 101  # 줄 수는 그대로라 건수만 보면 놓친다
+        _, tb = _get(f"{base}/api/trial-balance?{q}", cookie)
+        assert sum(r["amount_dr"] for r in lines) == tb["debit_total"] == 90_717_300
+    finally:
+        httpd.shutdown()
+
+
+def test_정기점검_기준값은_예제장부_1월과_같다():
+    import re
+    src = (EX / "aside_정기점검.js").read_text(encoding="utf-8")
+    num = lambda k: int(re.search(rf"{k}:\s*(\d+)", src).group(1))
+    jan = [r for r in server.LEDGERS["C001"] if r["date"] <= "2025-01-31"]
+    assert num("분개줄수") == len(jan) == 101
+    assert num("전표건수") == len({r["voucher_no"] for r in jan}) == 39
+    assert num("차변합계") == num("대변합계") == sum(r["debit"] for r in jan) == 90_717_300
+    fields = re.search(r"필드:\s*\[([^\]]*)\]", src).group(1)
+    assert [f.strip().strip('"') for f in fields.split(",")] == list(jan[0].keys())
+
+
+def test_aside_스크립트는_읽기만_한다():
+    for f in ["aside_재현.js", "aside_정기점검.js", "aside_쿠키확인.js", "aside_화면확인.js"]:
+        src = (EX / f).read_text(encoding="utf-8")
+        assert "method" not in src, f          # fetch 는 기본 GET 만
+        assert "Authorization" not in src and "localStorage" not in src, f
