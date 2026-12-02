@@ -388,7 +388,7 @@ claude mcp add -s user korean-law -e LAW_OC=<본인OC> -- node "<홈 폴더 절�
 
 - **주식회사 커널스페이스 대표.** 결산 · 부가세 · 원천세 · 세법자문을 하는 AI ERP [Gridie](https://gridie.ai) 를 만들어 운영해요.
 - **한국공인회계사회 AI 자문위원.** 전에는 KPMG 와 법무법인 세종에서 일했어요.
-- **강의.** 한국공인회계사회 실전AI활용 부트캠프, 세종대 AI 재무분석 실전캠프, 패스트캠퍼스 「재무/회계 실무자를 위한 AI 업무자동화」. 실무자를 위한 AI 강의는 [Kernelacademy](https://kernelacademy.io) 에서 열고, 커리큘럼은 [kernelacademy-web](https://github.com/hany202507/kernelacademy-web) 에 공개해요.
+- **강의.** 한국공인회계사회 실전AI활용 부트캠프, 세종대 AI 재무분석 실전캠프, 패스트캠퍼스 「재무/회계 실무자를 위한 AI 업무자동화」. 실무자를 위한 AI 강의는 [Kernelacademy](https://kernelacademy.io) 에서 열어요.
 
 ### 커뮤니티 · 유튜브 · 문의
 
