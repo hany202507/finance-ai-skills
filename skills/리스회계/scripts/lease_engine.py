@@ -404,11 +404,15 @@ def build_excel(cond, eng, out_path):
 
 
 def main():
+    if len(sys.argv) != 3 or sys.argv[1] in ("-h", "--help"):
+        print("사용법: python lease_engine.py <리스조건.json> <출력 엑셀.xlsx>\n"
+              "리스조건 json(SKILL.md 의 예시 꼴)으로 리스부채 · 사용권자산 상각표와 전표 엑셀을 만들고 _result.json 을 쓴다.")
+        sys.exit(0 if len(sys.argv) == 2 and sys.argv[1] in ("-h", "--help") else 2)
     cond_path, out_path = sys.argv[1], sys.argv[2]
     with open(cond_path, encoding="utf-8") as f:
         cond = json.load(f)
 
-    # 단기·소액 면제 자동 판단(K-IFRS 1116 문단 5)
+    # 단기·소액 면제를 고를 수 있는 리스인지 플래그만 단다(K-IFRS 1116 문단 5 · 8, 적용은 회계사가 확정)
     n = int(cond["리스기간_개월"])
     exempt = bool(cond.get("단기소액면제", False)) or (n <= 12 and not cond.get("매수선택권", False))
 

@@ -2,7 +2,7 @@
 """분석적 검토 화면(assets/review.html) 시험용 html 을 만든다.
 
 usage: python tools/sample_review.py [내보낼 html] [--live]
-  기본 출력은 C:\\Users\\ptsjm\\bestar-view\\review_sample.html.
+  기본 출력은 스킬 폴더의 상위 폴더 옆 bestar-view/review_sample.html 이다(아래 DEFAULT_OUT).
   자료는 tools/sample_review.json(가상 회사 (주)예시상사). 고객 자료는 쓰지 않는다.
 """
 from __future__ import annotations

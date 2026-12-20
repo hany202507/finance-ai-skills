@@ -12,7 +12,9 @@ from typing import List
 from vat_engine import Judgment, Routing, DenyReason
 from vat_douzone import Voucher, DENY_CODE
 
-간주임대료율_2026 = 31          # /1000 = 3.1% (시행규칙)
+# 부가가치세법 시행령 §65① 계산식의 「계약기간 1년의 정기예금 이자율」(시행규칙 §47, 2026-04-01 시행판 1,000분의 31).
+# 시행규칙 개정으로 바뀌는 값이다(2026 판은 2026-03-20 공포 · 04-01 시행). 과세기간마다 그 종료일 현재 판으로 확인한다.
+간주임대료율_2026 = 31          # /1000 = 3.1%
 
 # ---------------------------------------------------------------- 공통 그루핑
 def _group_by_party(vouchers, codes, 방향) -> List[dict]:

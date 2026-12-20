@@ -15,7 +15,15 @@ except Exception:
 import formulas
 
 
+USAGE = """사용법: python verify_lease.py <전표 엑셀.xlsx>
+lease_engine.py 가 만든 리스 전표 엑셀을 열어 수식 결과(리스부채 PV · 사용권자산 · 차대 일치 등)를 검산한다.
+모두 맞으면 ALL_PASS: True 를 찍고 0 으로 끝난다."""
+
+
 def main():
+    if len(sys.argv) != 2 or sys.argv[1] in ("-h", "--help"):
+        print(USAGE)
+        sys.exit(0 if len(sys.argv) == 2 else 2)
     path = sys.argv[1]
     base = os.path.basename(path).upper()
     xl = formulas.ExcelModel().loads(path).finish()
