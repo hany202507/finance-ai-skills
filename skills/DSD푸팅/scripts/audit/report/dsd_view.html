@@ -146,7 +146,7 @@ button.fixgo,button.fixsug,button.txfix{background:#b91c1c;color:#fff;border-col
     <button id="fixjson" style="display:none" title="dsd fix 로 dsd 에 쓴다">수정 목록 받기</button>
   </div>
 </div>
-<nav id="toc"><label><input type="checkbox" id="onlychg"> 바뀐 곳 · 틀린 곳만</label><div id="toclist"></div></nav>
+<nav id="toc"><label><input type="checkbox" id="onlychg"> 바뀐 곳</label> <label><input type="checkbox" id="onlybad"> 틀린 곳</label><div id="toclist"></div></nav>
 <main id="doc"></main>
 <div id="bar" title="눌러서 그 곳으로"></div>
 <aside id="side"></aside>
@@ -290,10 +290,14 @@ function item(it, other, line, side, mode){
   if (it.type === "p") return para(it, other && other.text, mode === "cmp" ? line.ops : null, side);
   return table(it, side, mode);
 }
-function partBad(p){ return p.false || p.ask; }
+var BADK = null;            // 판 비교 화면의 부분(VD.parts)에는 FALSE 수가 없어 숫자 검증 쪽 부분에서 찾는다
+function badKeys(){ if (BADK) return BADK; BADK = {}; (D.parts || []).forEach(function(q){ if (q.false || q.ask) { if (q.key) BADK["k:" + q.key] = 1; if (q.title) BADK["t:" + q.title] = 1; } }); return BADK; }
+function partBad(p){ if (p.false || p.ask) return true; if (!CV()) return false; var b = badKeys(); return !!(b["k:" + p.key] || b["t:" + p.title]); }
+function FL(){ return {chg: document.getElementById("onlychg").checked, bad: document.getElementById("onlybad").checked}; }
+function partShow(p, f){ if (!f.chg && !f.bad) return true; return (f.chg && p.changes) || (f.bad && partBad(p)); }   // 「바뀐 곳」 · 「틀린 곳」 을 따로 고른다(12-09 대표)
 function render(){
   var doc = document.getElementById("doc");
-  var only = document.getElementById("onlychg").checked;
+  var f = FL();
   doc.className = view === "ver" ? "single verify" : (view === "txt" ? "single" : "");
   cellEl = {};
   if (view === "txt") { doc.innerHTML = textView(); drawBar(); return; }
@@ -301,7 +305,7 @@ function render(){
   html += view === "cmp" ? '<div class="heads"><div>기존 판 · ' + esc(M.old) + '</div><div>새 판 · ' + esc(M.new) + '</div></div>'
                             : '<div class="heads"><div>새 판 · ' + esc(M.new) + ' · 칸 색은 검증 결과(초록 맞음 · 빨강 FALSE · 노랑 확인 · 단수 차이 · 하늘색 조서와 맞출 칸 · 회색 검증 없는 숫자 칸)</div></div>';
   PARTS().forEach(function(p, pi){
-    var hidden = only && (view === "cmp" ? !p.changes : !partBad(p));
+    var hidden = !partShow(p, f);
     html += '<section class="part' + (hidden ? " hide" : "") + '" id="part-' + pi + '"><div class="ptitle">' + esc(p.title || p.key) +
       (view === "cmp" && p.old_title && p.old_title !== p.title ? "<small>기존 판: " + esc(p.old_title) + "</small>" : "") +
       (view === "cmp" && !p.old_key && hasOld && !CV() ? "<small>새 주석</small>" : "") + (p.old_omitted ? "<small>바뀐 곳이 없어 기존 판 원문을 넣지 않았다</small>" : "") +
@@ -313,7 +317,7 @@ function render(){
         html += '<div class="line"><div class="box n">' + item(ln.new, null, ln, "n", "ver") + "</div></div>";
         return;
       }
-      if (only && !ln.chg) return;
+      if (f.chg && !ln.chg && !(f.bad && partBad(p))) return;
       var dim = CV() && kf && kf !== "#num" && ln.chg && (ln.kinds || []).indexOf(kf) < 0;
       html += '<div class="line ' + (ln.chg || "") + (dim ? " dim" : "") + (ln.left ? " lleft" : "") + '" id="ln-' + pi + "-" + li + '" data-chg="' + (ln.chg || "") + '"' +
         (ln.left ? ' title="' + esc(ln.left) + '"' : "") + '>' +
@@ -337,10 +341,10 @@ function textView(){
   return h + "</tbody></table><p class='note'>AI 가 찾은 것은 회계사 확인 전이다. 결론은 엑셀 표지에 적는다.</p>";
 }
 function toc(){
-  var only = document.getElementById("onlychg").checked;
+  var f = FL();
   var h = "";
   PARTS().forEach(function(p, pi){
-    if (only && !(p.changes || partBad(p))) return;
+    if (!partShow(p, f)) return;
     var badges = CV() ? KEYS.filter(function(k){ return (p.kinds || {})[k]; }).map(function(k){ return '<span class="kb ' + KC[k] + '">' + KSHORT[k] + p.kinds[k] + "</span>"; }).join(" ")
                       : (p.changes ? '<span class="badge">바뀜 ' + p.changes + "</span>" : "") + (p.false ? ' <span class="badge f">FALSE ' + p.false + "</span>" : "") +
                         (view === "ver" && p.gray ? ' <span class="badge" style="background:#e5e7eb;color:#374151">회색 ' + p.gray + "</span>" : "");
@@ -757,7 +761,7 @@ document.getElementById("dl").onclick = function(){
 document.querySelectorAll("#views button").forEach(function(b){
   b.onclick = function(){ view = b.getAttribute("data-v"); setView(); };
 });
-document.getElementById("onlychg").onchange = function(){ render(); toc(); };
+document.getElementById("onlychg").onchange = document.getElementById("onlybad").onchange = function(){ render(); toc(); };
 document.getElementById("doc").addEventListener("click", function(e){
   if (view !== "ver") return;
   var td = e.target.closest("td[data-ck], td.n"); if (td && td.getAttribute("data-k")) select(td);

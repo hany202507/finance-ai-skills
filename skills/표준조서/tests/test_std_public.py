@@ -67,7 +67,20 @@ def test_make_writes_wtb_and_workpapers(made):
     files = sorted(p.name for p in (d / "4000 계정별" / "표준조서").glob("*_표준.xlsx"))
     assert "4000C_매출채권_표준.xlsx" in files and len(files) >= 10
     case = json.loads((d / "_색인" / "감사건.json").read_text(encoding="utf-8"))
-    assert case["std"] == {"performance": 60000000, "risk": "보통"}
+    assert "std" not in case                     # 다른 스킬의 감사건.json 형식 검사를 깨지 않는다(0.4.4)
+    std = json.loads((d / "_색인" / "표준조서입력.json").read_text(encoding="utf-8"))
+    assert std == {"performance": 60000000, "risk": "보통"}
+
+
+def test_old_std_field_moves_out(tmp_path):
+    """0.4.3 이 감사건.json 에 남긴 std 칸은 다음 실행 때 표준조서입력.json 으로 옮기고 지운다."""
+    import run
+    d = tmp_path / "f"
+    (d / "_색인").mkdir(parents=True)
+    (d / "_색인" / "감사건.json").write_text(json.dumps({"fiscal_year_end": "2025-12-31", "std": {"risk": "높음"}}),
+                                         encoding="utf-8")
+    assert run._set_std(d, 1000.0, None, None) == {"risk": "높음", "performance": 1000.0}
+    assert "std" not in json.loads((d / "_색인" / "감사건.json").read_text(encoding="utf-8"))
 
 
 def test_wtb_checks_are_zero(made):
@@ -224,3 +237,11 @@ def test_roll_interim_to_year_end_in_same_folder(tmp_path):
     assert run.main(["roll", str(s), str(s), "--prev-as-of", "2025-09-30"]) == 0
     year_end = next(p for p in run._folders(s) if p.name.endswith("기말감사"))
     assert "중간감사" not in _text(stdwp.file_for(year_end, "4000A"))
+
+
+def test_fill_basis_file_name_is_not_amount():
+    """근거 칸의 파일 이름 · 붙여 쓴 날짜는 금액으로 보지 않는다(0.4.7, 도담: 「…_20250214.pdf」 로 패치 전체가 거부됐다)."""
+    from audit.index import amount_in_text
+    for b in ("미국법인_해외직접투자신고서_증자_20250214.pdf", "계정명세서_2025_감사전_260131.xlsx 외상매출금 시트"):
+        assert amount_in_text(stdwp._COMPACT_DATE.sub(" ", stdwp._no_names(b))) is None
+    assert amount_in_text(stdwp._COMPACT_DATE.sub(" ", stdwp._no_names("잔액 1,234,567 확인"))) == "1,234,567"

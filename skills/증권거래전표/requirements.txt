@@ -2,3 +2,4 @@ openpyxl
 xlrd
 pdfplumber
 pikepdf
+pytest>=7

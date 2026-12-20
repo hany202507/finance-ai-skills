@@ -245,8 +245,9 @@ def test_rerun_same_out(tmp_path):
     _synthetic(src)
     out = tmp_path / "out"
     args = [src, "--fy-end", "2025-12-31", "--pm", "4000000", "--company", "합성", "--out", out]
-    code, log = _run(args)
+    code, log = _run(args + ["--keep-work"])
     assert code == 0, log
+    assert (out / "_감사폴더" / "00 받은자료").is_dir()
     if os.name == "nt":
         for p in (out / "_감사폴더").rglob("*"):
             if p.is_dir():
@@ -254,8 +255,13 @@ def test_rerun_same_out(tmp_path):
     code, log = _run(args)
     assert code == 0, log
     assert "지우지 못해" not in log, log
-    assert [x.name for x in out.iterdir() if x.name.startswith("_감사폴더")] == ["_감사폴더"]
+    # 받은자료 사본이 든 작업 폴더는 끝나면 지운다(0.4.4, 감사 폴더 안에 받은자료가 두 벌 생기던 결함)
+    assert [x.name for x in out.iterdir() if x.name.startswith("_감사폴더")] == []
     assert (out / "3600-JET_분개테스트.xlsx").exists()
+    fresh = tmp_path / "fresh"
+    code, log = _run([src, "--fy-end", "2025-12-31", "--pm", "4000000", "--company", "합성", "--out", fresh])
+    assert code == 0, log
+    assert sorted(x.name for x in fresh.iterdir()) == ["3600-JET_분개테스트.xlsx"]   # 빈 영구조서 폴더도 남기지 않는다(0.4.5)
 
 
 def test_rerun_fallback_folder(tmp_path, monkeypatch, capsys):
